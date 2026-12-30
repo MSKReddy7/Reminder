@@ -1,0 +1,13 @@
+appId: app.theremainder.mobile
+---
+- launchApp
+- tapOn: "Choose platforms"
+- tapOn: "LeetCode.*"
+- tapOn: "Save goal"
+- tapOn: "Log [+]1"
+- tapOn: "Log"
+- assertVisible: "All goals met!"
+- assertVisible: "Completed.*Manual entry"
+- stopApp
+- launchApp
+- assertVisible: "All goals met!"

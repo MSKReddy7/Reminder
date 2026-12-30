@@ -1,0 +1,227 @@
+import React, { useState } from "react";
+import { Alert, View } from "react-native";
+import * as Secure from "expo-secure-store";
+import { catalog, adapter, rules } from "../../../packages/platform-adapters";
+import { useModel } from "./store";
+import { Page, Card, Row, T, Button, Field, useColors } from "./ui";
+export default function Platforms({ navigation }: any) {
+  const m = useModel(),
+    c = useColors();
+  const [id, edit] = useState(""),
+    [p, pick] = useState(""),
+    [h, handle] = useState(""),
+    [r, rule] = useState(""),
+    [t, target] = useState("1"),
+    [key, secret] = useState(""),
+    [name, title] = useState(""),
+    [link, url] = useState(""),
+    [w, wpm] = useState("0"),
+    [ac, acc] = useState("0"),
+    [s, seconds] = useState("0");
+  function choose(platform: string, existing = "") {
+    const a = m.accounts.find((x) => x.id === existing);
+    edit(existing);
+    pick(platform);
+    handle(a?.handle ?? "");
+    rule(a?.rule ?? rules(platform)[0]);
+    target(String(a?.target ?? 1));
+    secret("");
+    title(a?.name ?? "");
+    url(a?.url ?? "");
+    wpm(String(a?.wpm ?? 0));
+    acc(String(a?.accuracy ?? 0));
+    seconds(String(a?.seconds ?? 0));
+  }
+  async function save(test = false) {
+    const source = adapter(p),
+      user = h.trim() || (r === "manual" ? name.trim() || "Local" : "");
+    if (
+      !source.validate(user) ||
+      !Number.isInteger(+t) ||
+      +t < 1 ||
+      +t > 500 ||
+      ![w, ac, s].every((x) => Number.isFinite(+x) && +x >= 0) ||
+      +ac > 100
+    )
+      return Alert.alert("Check username and goal values");
+    if (
+      p === "custom" &&
+      (!name.trim() || !/^https:\/\/[a-z0-9.-]+(?:\/[^\s]*)?$/i.test(link))
+    )
+      return Alert.alert("Enter a name and an HTTPS website");
+    if (
+      m.accounts.some(
+        (a) => a.platform === p && a.handle === user && a.id !== id,
+      )
+    )
+      return Alert.alert("This account is already connected");
+    const old = m.accounts.find((a) => a.id === id),
+      uid = id || Date.now().toString();
+    try {
+      if (test) {
+        const items = await source.recent(
+          user,
+          key.trim() || (await Secure.getItemAsync("key." + uid)) || undefined,
+        );
+        return Alert.alert(
+          "Connected",
+          items.length + " recent records returned.",
+        );
+      }
+      if (old && old.handle !== user)
+        return Alert.alert("Add a separate account to keep history isolated.");
+      if (p === "monkeytype" && key.trim())
+        await Secure.setItemAsync("key." + uid, key.trim());
+      const a = {
+        platform: p,
+        handle: user,
+        name: p === "custom" ? name.trim() : catalog[p][0],
+        id: uid,
+        enabled: true,
+        rule: r,
+        target: +t,
+        wpm: +w,
+        accuracy: +ac,
+        seconds: +s,
+        url: source.url || link,
+        created: old?.created ?? Date.now(),
+      };
+      m.save({ accounts: [...m.accounts.filter((x) => x.id !== uid), a] });
+      choose("");
+      void m.refresh(uid);
+      navigation.navigate("Today");
+    } catch (e) {
+      Alert.alert("Connection failed", String(e));
+    }
+  }
+  return (
+    <Page>
+      <T size={30} bold>
+        {p ? catalog[p][0] : "Platforms"}
+      </T>
+      {p ? (
+        <Card>
+          <T color={c.dim}>
+            {r === "manual"
+              ? "Manual verification only. Log each completed activity from Today."
+              : p === "github"
+                ? "Public events can arrive late. Any counts all public events."
+                : p === "codewars"
+                  ? "Unique kata completions only."
+                  : p === "monkeytype"
+                    ? "Enter a local label and your own ApeKey. Results belong to the key owner."
+                    : "Accepted includes fresh submissions to previously solved problems."}
+          </T>
+          {p === "custom" && (
+            <>
+              <Field label="Platform name" value={name} set={title} />
+              <Field label="HTTPS website" value={link} set={url} />
+            </>
+          )}
+          {id ? (
+            <T bold>{h}</T>
+          ) : (
+            <Field
+              label={
+                r === "manual"
+                  ? "Username or label (optional)"
+                  : p === "monkeytype"
+                    ? "Local account label"
+                    : "Public username"
+              }
+              value={h}
+              set={handle}
+            />
+          )}
+          {p === "monkeytype" && (
+            <>
+              <Field
+                label="ApeKey (secure, device only)"
+                secure
+                value={key}
+                set={secret}
+              />
+              <Field label="Minimum WPM" value={w} set={wpm} />
+              <Field label="Minimum accuracy %" value={ac} set={acc} />
+              <Field label="Minimum seconds per test" value={s} set={seconds} />
+            </>
+          )}
+          <Row>
+            {rules(p).map((x) => (
+              <Button key={x} label={x} active={x === r} on={() => rule(x)} />
+            ))}
+          </Row>
+          <Field label="Daily target · 1–500" value={t} set={target} />
+          <Row>
+            <Button label="Save goal" active on={() => save()} />
+            {r !== "manual" && (
+              <Button label="Test connection" on={() => save(true)} />
+            )}
+            <Button label="Cancel" on={() => choose("")} />
+          </Row>
+        </Card>
+      ) : (
+        <>
+          {m.accounts.map((a) => (
+            <Card key={a.id}>
+              <T bold>
+                {a.name} · {a.handle}
+              </T>
+              <Row>
+                <Button label="Edit" on={() => choose(a.platform, a.id)} />
+                <Button
+                  label={a.enabled ? "Disable" : "Enable"}
+                  on={() =>
+                    m.save({
+                      accounts: m.accounts.map((x) =>
+                        x === a ? { ...x, enabled: !x.enabled } : x,
+                      ),
+                    })
+                  }
+                />
+                <Button
+                  danger
+                  label="Remove"
+                  on={() =>
+                    Alert.alert(
+                      "Remove account and its local submissions?",
+                      "Daily summaries are retained.",
+                      [
+                        { text: "Cancel" },
+                        { text: "Remove", onPress: () => m.remove(a.id) },
+                      ],
+                    )
+                  }
+                />
+              </Row>
+            </Card>
+          ))}
+          <T color={c.dim}>Add an account</T>
+          {Object.entries(catalog).map(([platform, [label, , color]]) => (
+            <View
+              key={platform}
+              style={{
+                borderLeftWidth: 4,
+                borderColor: color,
+                paddingLeft: 12,
+              }}
+            >
+              <Button
+                label={
+                  label +
+                  "   ·   " +
+                  (rules(platform)[0] === "manual"
+                    ? "Manual"
+                    : adapter(platform).auth === "public"
+                      ? "Public API"
+                      : "ApeKey")
+                }
+                on={() => choose(platform)}
+              />
+            </View>
+          ))}
+        </>
+      )}
+    </Page>
+  );
+}
