@@ -36,7 +36,10 @@ const account = goal
   .refine(
     (a) =>
       Object.hasOwn(catalog, a.platform) &&
-      rules(a.platform).includes(a.rule) &&
+      (rules(a.platform).includes(a.rule) ||
+        (rules(a.platform)[0] === "Profile only" &&
+          (a.rule === "manual" ||
+            (a.platform === "leetcode" && a.rule === "LeetHub")))) &&
       (a.platform === "custom" || adapter(a.platform).url === a.url),
   );
 const event = z.object({

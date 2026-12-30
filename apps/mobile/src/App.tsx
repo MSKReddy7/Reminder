@@ -1,3 +1,4 @@
+import { localRefresh } from "./background";
 import React, { useEffect, useState, useMemo } from "react";
 import {
   AppState,
@@ -48,7 +49,11 @@ import {
   quiet,
 } from "../../../packages/reminder-engine";
 import { catalog } from "../../../packages/platform-adapters";
-import { profileLink } from "../../../packages/platform-adapters/profiles";
+import {
+  canSync,
+  profileOnly,
+  profileLink,
+} from "../../../packages/platform-adapters/profiles";
 import { useModel, query, resting, sync } from "./store";
 import {
   Page,
@@ -95,9 +100,12 @@ function useDaily() {
   const end = useMemo(() => midnight(now, o.zone), [day, o.zone]);
   const goals = m.accounts
     .filter((a) => a.enabled)
-    .map((a) => ({ ...a, ...progress(a, m.events, now, o.zone) }));
-  const pending = goals.filter((a) => !a.done),
-    done = goals.length - pending.length;
+    .map((a) => ({
+      ...a,
+      ...progress(a, profileOnly(a) ? [] : m.events, now, o.zone),
+    }));
+  const pending = goals.filter((a) => !a.done && !profileOnly(a)),
+    done = goals.filter((a) => a.done).length;
   const paused = resting(day, o) || o.pause > now;
   const plan = stage(minute, paused ? 0 : pending.length, o.minutes);
   const records = m.archive.map((d) => ({
@@ -133,18 +141,32 @@ function useDaily() {
 function Monitor() {
   const { m, tick, now, o, end, day, goals, pending, paused, plan, minute } =
     useDaily();
+  const monitor = !o.vacation && goals.some((a) => canSync(a));
+  useEffect(() => {
+    void localRefresh(monitor).catch((e) =>
+      console.warn("Background refresh unavailable", String(e)),
+    );
+  }, [monitor]);
   const isQuiet = quiet(minute, o.quietStart, o.quietEnd);
   useEffect(() => {
-    const model = useModel.getState();
-    if (!model.options.vacation)
-      for (const account of model.accounts) {
-        if (
-          account.enabled &&
-          account.rule !== "manual" &&
-          Date.now() - (account.checked ?? 0) > 65000
-        )
-          void model.refresh(account.id);
-      }
+    const check = () => {
+      const model = useModel.getState();
+      if (!model.options.vacation)
+        for (const account of model.accounts) {
+          if (
+            account.enabled &&
+            canSync(account) &&
+            Date.now() - (account.checked ?? 0) >
+              (account.platform === "gfg" ? 900000 : 65000)
+          )
+            void model.refresh(account.id);
+        }
+    };
+    check();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") check();
+    });
+    return () => sub.remove();
   }, []);
   useEffect(() => {
     const pull = () => {
@@ -159,7 +181,9 @@ function Monitor() {
     end,
     day,
     paused,
-    goals: goals.map((a) => ({ name: a.name, url: a.url, done: a.done })),
+    goals: goals
+      .filter((a) => !profileOnly(a))
+      .map((a) => ({ name: a.name, url: a.url, done: a.done })),
   });
   useEffect(() => {
     const reconcile = () =>
@@ -174,10 +198,17 @@ function Monitor() {
   }, [payload, plan.level, isQuiet]);
   useEffect(() => {
     if (paused || AppState.currentState !== "active") return;
-    for (const a of pending) {
-      if (a.rule !== "manual" && now - (a.checked ?? 0) >= plan.poll * 60000) {
+    for (const a of goals.filter((x) => !x.done)) {
+      if (
+        canSync(a) &&
+        now - (a.checked ?? 0) >=
+          Math.max(plan.poll * 60000, a.platform === "gfg" ? 900000 : 65000)
+      ) {
         const last = query.getQueryState(["recent", a.id])?.errorUpdatedAt ?? 0;
-        if (now - last >= Math.max(120000, plan.poll * 60000))
+        if (
+          now - last >=
+          Math.max(a.platform === "gfg" ? 900000 : 120000, plan.poll * 60000)
+        )
           void m.refresh(a.id);
       }
     }
@@ -235,8 +266,11 @@ function Today({ navigation }: any) {
     timeZone: o.zone,
   }).format(now);
   const go = (screen: string) => () => navigation.navigate(screen);
+  const tracked = pending.length + done;
   const show = goals.filter(
-    (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
+    (a) =>
+      filter === "All" ||
+      (filter === "Done" ? a.done : !a.done && !profileOnly(a)),
   );
   const next = o.minutes.find(
     (start, i) =>
@@ -260,7 +294,7 @@ function Today({ navigation }: any) {
                 ? "On"
                 : "Monitoring";
   const refresh = () => {
-    for (const a of goals) if (a.rule !== "manual") void m.refresh(a.id);
+    for (const a of goals) if (canSync(a)) void m.refresh(a.id);
   };
   return (
     <Animated.ScrollView
@@ -371,11 +405,15 @@ function Today({ navigation }: any) {
                     </T>
                     <T size={28} color={c.dim} style={{ letterSpacing: -1 }}>
                       {" "}
-                      / {goals.length}
+                      / {tracked}
                     </T>
                   </View>
                   <T bold size={17}>
-                    {pending.length ? "Goals complete" : "All goals met!"}
+                    {!tracked
+                      ? "Connect a source"
+                      : pending.length
+                        ? "Goals complete"
+                        : "All tracked goals met!"}
                   </T>
                   <Row>
                     <Clock3 size={14} color={c.dim} />
@@ -392,7 +430,7 @@ function Today({ navigation }: any) {
                 >
                   <Orbit
                     size={compact ? 146 : ringSize}
-                    percent={Math.round((100 * done) / goals.length)}
+                    percent={Math.round((100 * done) / Math.max(1, tracked))}
                   />
                 </View>
               </View>
@@ -513,6 +551,12 @@ function Today({ navigation }: any) {
               paddingHorizontal: 14,
             }}
           >
+            {filter === "All" && tracked < goals.length && (
+              <T size={13} color={c.dim} style={{ paddingTop: 14 }}>
+                {goals.length - tracked} profile only · no direct sync or
+                reminders
+              </T>
+            )}
             {show.length === 0 && (
               <View style={{ padding: 22, alignItems: "center" }}>
                 <T color={c.dim}>
@@ -536,15 +580,18 @@ function Today({ navigation }: any) {
                 ? "Manual entry"
                 : a.rule === "manual"
                   ? "Manual"
-                  : a.rule === "LeetHub"
-                    ? "LeetHub"
-                    : a.publicOnly
-                      ? "Public count"
-                      : "Auto";
+                  : a.publicOnly
+                    ? "Public count"
+                    : "Auto";
               const busy = m.busy.includes(a.id);
               const subtitle = busy
                 ? "Syncing…"
-                : (a.error ?? (a.done ? "Completed" : source));
+                : (a.error ??
+                  (a.done
+                    ? "Completed"
+                    : profileOnly(a)
+                      ? "Profile only"
+                      : source));
               return (
                 <Reveal
                   key={a.id}
@@ -606,7 +653,7 @@ function Today({ navigation }: any) {
                               {a.handle} · {subtitle}
                             </T>
                           </View>
-                          {a.done ? (
+                          {profileOnly(a) ? null : a.done ? (
                             <CircleCheck size={21} color={c.green} />
                           ) : (
                             <T bold size={14}>
@@ -638,47 +685,63 @@ function Today({ navigation }: any) {
                   </View>
                   {expanded && (
                     <Reveal style={{ gap: 12, paddingBottom: 18 }}>
-                      <View
-                        style={{
-                          height: 4,
-                          backgroundColor: c.line,
-                          borderRadius: 3,
-                        }}
-                      >
+                      {!profileOnly(a) && (
                         <View
                           style={{
                             height: 4,
+                            backgroundColor: c.line,
                             borderRadius: 3,
-                            backgroundColor: c.green,
-                            width: `${Math.min(100, (100 * a.count) / a.target)}%`,
                           }}
-                        />
-                      </View>
+                        >
+                          <View
+                            style={{
+                              height: 4,
+                              borderRadius: 3,
+                              backgroundColor: c.green,
+                              width: `${Math.min(100, (100 * a.count) / a.target)}%`,
+                            }}
+                          />
+                        </View>
+                      )}
                       <T bold size={14} color={a.done ? c.green : c.fg}>
-                        {a.done ? "Completed" : a.error ? "Unknown" : "Pending"}{" "}
+                        {a.done
+                          ? "Completed"
+                          : profileOnly(a)
+                            ? "Unavailable"
+                            : a.error
+                              ? "Unknown"
+                              : "Pending"}{" "}
                         · {a.manual ? "Manual entry" : a.rule}
                       </T>
-                      {a.rule === "manual" ? (
+                      {profileOnly(a) ? (
+                        <T color={c.dim}>
+                          No supported direct activity feed. This profile is
+                          excluded from progress and reminders.
+                        </T>
+                      ) : a.rule === "manual" ? (
                         <T size={13} color={c.dim}>
                           Open your profile to check activity, then log each
                           practice session here.
                         </T>
                       ) : (
                         <>
-                          {a.publicOnly && a.profileStats && (
+                          {a.platform === "gfg" && a.profileStats && (
                             <T size={13} color={c.dim}>
-                              {a.profileStats.tests} lifetime tests ·{" "}
-                              {a.wpm || a.accuracy || a.seconds
-                                ? "Add your ApeKey to verify thresholds."
-                                : "Tracking increases since the first check today. Earlier tests require an ApeKey or manual entry."}
+                              {a.profileStats.tests} solved overall · Tracking
+                              new solves since today’s first check.
                             </T>
                           )}
-                          {a.rule === "LeetHub" && (
-                            <T size={13} color={c.dim}>
-                              Using solution commit time from {a.repository}.
-                              Unsynced solves may be missing.
-                            </T>
-                          )}
+                          {a.platform === "monkeytype" &&
+                            a.publicOnly &&
+                            a.profileStats && (
+                              <T size={13} color={c.dim}>
+                                {a.profileStats.tests} lifetime tests ·{" "}
+                                {a.wpm || a.accuracy || a.seconds
+                                  ? "Add your ApeKey to verify thresholds."
+                                  : "Tracking increases since the first check today. Earlier tests require an ApeKey."}
+                              </T>
+                            )}
+
                           {last && (
                             <T size={14} bold>
                               {last.title} · {stamp(last.at)}
@@ -700,7 +763,7 @@ function Today({ navigation }: any) {
                             )
                           }
                         />
-                        {a.rule !== "manual" && (
+                        {canSync(a) && (
                           <Button label="Refresh" on={() => m.refresh(a.id)} />
                         )}
                         {profile !== a.url && (
@@ -745,25 +808,17 @@ function Today({ navigation }: any) {
                             }
                           />
                         )}
-                        {!a.done &&
-                          (a.rule === "manual" ||
-                            a.error ||
-                            a.publicOnly ||
-                            a.rule === "LeetHub") && (
-                            <Button
-                              label="Log +1"
-                              on={() =>
-                                Alert.alert(
-                                  "Log one manual activity?",
-                                  a.name,
-                                  [
-                                    { text: "Cancel" },
-                                    { text: "Log", onPress: () => m.record(a) },
-                                  ],
-                                )
-                              }
-                            />
-                          )}
+                        {!a.done && a.rule === "manual" && (
+                          <Button
+                            label="Log +1"
+                            on={() =>
+                              Alert.alert("Log one manual activity?", a.name, [
+                                { text: "Cancel" },
+                                { text: "Log", onPress: () => m.record(a) },
+                              ])
+                            }
+                          />
+                        )}
                       </Row>
                     </Reveal>
                   )}

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  leetHub,
+  autoAccounts,
+  canSync,
   profileLink,
   readAccount,
-  repoValid,
 } from "../packages/platform-adapters/profiles";
 import { progress } from "../packages/reminder-engine";
 import { type Account, zone } from "../packages/shared-types";
@@ -13,37 +13,76 @@ const response =
   (value: unknown): typeof fetch =>
   async () =>
     new Response(JSON.stringify(value), { status: 200 });
-test("LeetHub ignores README, other authors and topic edits, associates the timed commit with its problem", async () => {
-  const commit = (message: string, n: string, login = "Owner") => ({
-    author: { login },
-    sha: n.repeat(40),
-    commit: { message, committer: { date: new Date(now).toISOString() } },
-  });
-  const time = "Time: 3 ms (100%), Space: 10 MB (74%) - LeetHub";
-  const data = [
-    commit("Add 1234-example to topics.", "1"),
-    commit(time, "2"),
-    commit("Create readme : 1234-example", "3"),
-    commit(time, "4", "other"),
-    commit("plain update", "5"),
-  ];
-  const events = await leetHub("alice", "owner/solutions", response(data));
-  assert.equal(events.length, 1);
-  assert.equal(events[0].problem, "1234-example");
-  assert.equal(events[0].confidence, "indirect");
-  const goal = {
-    handle: "alice",
-    platform: "leetcode",
-    target: 1,
-    rule: "LeetHub",
-  };
-  assert.ok(progress(goal, events, now, zone).done);
-  assert.equal(progress(goal, events, now + 60000, zone).count, 0);
-  assert.equal(repoValid("user/.."), false);
-  assert.equal(repoValid("https://attacker.test/repo"), false);
+test("Website-only accounts never request repositories or count mirror data", async () => {
+  const accounts = autoAccounts(
+    ["leetcode", "codechef", "hackerrank", "tuf"].map((platform) => ({
+      platform,
+      handle: "alice",
+      name: platform,
+      enabled: true,
+      id: platform,
+      url: "https://leetcode.com",
+      rule: platform === "leetcode" ? "LeetHub" : "manual",
+      repository: "alice/example",
+      target: 1,
+      created: now,
+    })),
+  );
+  let calls = 0;
+  for (const a of accounts) {
+    assert.equal(a.repository, undefined);
+    assert.equal(canSync(a), false);
+    await assert.rejects(
+      readAccount(a, zone, undefined, async () => {
+        calls++;
+        throw Error("unexpected");
+      }),
+      /direct activity/,
+    );
+  }
+  assert.equal(calls, 0);
+  assert.equal(profileLink(accounts[0]), "https://leetcode.com/u/alice/");
+});
+test("GFG verifies identity and detects only same-day increases from its own profile", async () => {
+  const [a] = autoAccounts([
+    {
+      platform: "gfg",
+      handle: "alice",
+      name: "GFG",
+      enabled: true,
+      id: "1",
+      url: "https://www.geeksforgeeks.org",
+      rule: "manual",
+      target: 1,
+      created: now,
+    },
+  ]);
+  const mock =
+    (count: number, user = "alice"): typeof fetch =>
+    async (url) => {
+      assert.equal(url, "https://www.geeksforgeeks.org/profile/alice");
+      return new Response(
+        JSON.stringify(
+          JSON.stringify({
+            username: user,
+            articleCount: { total_problems_solved: count },
+          }),
+        ),
+      );
+    };
+  const first = await readAccount(a, zone, undefined, mock(45), now);
+  assert.equal(first.events.length, 0);
+  const b = { ...a, ...first.info };
+  const second = await readAccount(b, zone, undefined, mock(46), now + 500);
+  assert.equal(progress(b, second.events, now + 500, zone).done, true);
   assert.equal(
-    profileLink({ ...goal, url: "https://leetcode.com" }),
-    "https://leetcode.com/u/alice/",
+    (await readAccount(b, zone, undefined, mock(47), now + 60000)).events
+      .length,
+    0,
+  );
+  await assert.rejects(
+    readAccount(b, zone, undefined, mock(47, "bob"), now),
+    /unavailable/,
   );
 });
 test("Monkeytype public count is a baseline, only same-day increases count without an ApeKey", async () => {

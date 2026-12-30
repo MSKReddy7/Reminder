@@ -48,31 +48,37 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
     require("../apps/mobile/src/store") as typeof import("../apps/mobile/src/store");
   const a: Account = {
     id: "1",
-    platform: "leetcode",
-    name: "LeetCode",
+    platform: "spoj",
+    name: "SPOJ",
     handle: "Local",
     target: 1,
     rule: "manual",
     enabled: true,
-    url: adapter("leetcode").url,
+    url: adapter("spoj").url,
     created: now,
   };
-  useModel
-    .getState()
-    .save({
-      accounts: [
-        a,
-        {
-          ...a,
-          id: "2",
-          platform: "github",
-          rule: "PushEvent",
-          name: "GitHub",
-          url: adapter("github").url,
-          error: "Offline",
-        },
-      ],
-    });
+  useModel.getState().save({
+    accounts: [
+      a,
+      {
+        ...a,
+        id: "3",
+        platform: "leetcode",
+        rule: "Profile only",
+        name: "LeetCode",
+        url: adapter("leetcode").url,
+      },
+      {
+        ...a,
+        id: "2",
+        platform: "github",
+        rule: "PushEvent",
+        name: "GitHub",
+        url: adapter("github").url,
+        error: "Offline",
+      },
+    ],
+  });
   useModel.getState().record(a);
   time.mock.mockImplementation(() => now + 86400000 + 1000);
   useModel.getState().roll();

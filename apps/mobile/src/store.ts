@@ -4,7 +4,12 @@ import * as SQLite from "expo-sqlite";
 import * as Secure from "expo-secure-store";
 import { QueryClient } from "@tanstack/react-query";
 import { adapter } from "../../../packages/platform-adapters";
-import { readAccount } from "../../../packages/platform-adapters/profiles";
+import {
+  autoAccounts,
+  canSync,
+  profileOnly,
+  readAccount,
+} from "../../../packages/platform-adapters/profiles";
 import { snapshot, remote, sessionSchema, profileSeed } from "./transfer";
 import { clock, progress, daysBack } from "../../../packages/reminder-engine";
 import {
@@ -19,6 +24,7 @@ const db = SQLite.openDatabaseSync("practice.db");
 db.execSync(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS evidence(account TEXT,id TEXT,at INTEGER,body TEXT,PRIMARY KEY(account,id)); CREATE INDEX IF NOT EXISTS recent ON evidence(at); CREATE TABLE IF NOT EXISTS archive(day TEXT PRIMARY KEY,body TEXT)",
 );
+
 export const query = new QueryClient();
 export const initial = {
   zone,
@@ -98,11 +104,6 @@ if (preset && !kv.getBoolean("profilesImported")) {
           a.handle.toLowerCase() === account.handle.toLowerCase(),
       );
       if (existing) {
-        if (account.repository && existing.rule === "manual")
-          Object.assign(existing, {
-            repository: account.repository,
-            rule: "LeetHub",
-          });
         if (!existing.enabled) continue;
       } else data.accounts.push(account);
       for (const e of events)
@@ -117,6 +118,8 @@ if (preset && !kv.getBoolean("profilesImported")) {
   kv.set("model", JSON.stringify(data));
   kv.set("profilesImported", true);
 }
+data.accounts = autoAccounts(data.accounts);
+kv.set("model", JSON.stringify(data));
 export const useModel = create<Model>((set, get) => ({
   ...data,
   options: { ...initial, ...data.options },
@@ -136,8 +139,7 @@ export const useModel = create<Model>((set, get) => ({
   },
   async refresh(id) {
     const a = get().accounts.find((a) => a.id === id);
-    if (!a || !a.enabled || get().busy.includes(id) || a.rule === "manual")
-      return;
+    if (!a || !a.enabled || get().busy.includes(id) || !canSync(a)) return;
     set({ busy: [...get().busy, id] });
     let patch: Partial<Account>;
     try {
@@ -146,7 +148,7 @@ export const useModel = create<Model>((set, get) => ({
         queryKey: ["recent", id],
         queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
         retry: false,
-        staleTime: 15000,
+        staleTime: a.platform === "gfg" ? 300000 : 65000,
       });
       if (!get().accounts.includes(a)) return;
       db.withTransactionSync(() => {
@@ -172,7 +174,12 @@ export const useModel = create<Model>((set, get) => ({
       patch = { ...info, checked: Date.now(), error: undefined };
       reconcileHistory();
     } catch (e) {
-      patch = { error: e instanceof Error ? e.message : "API unavailable" };
+      patch = {
+        error: e instanceof Error ? e.message : "API unavailable",
+        ...(e instanceof Error && e.message === "Connect a public repo"
+          ? { checked: undefined }
+          : {}),
+      };
     } finally {
       set({ busy: get().busy.filter((x) => x !== id) });
     }
@@ -210,7 +217,12 @@ export const useModel = create<Model>((set, get) => ({
           (e) => clock(e.at, options.zone).day === day,
         );
         const results = accounts
-          .filter((a) => a.enabled && clock(a.created, options.zone).day <= day)
+          .filter(
+            (a) =>
+              a.enabled &&
+              !profileOnly(a) &&
+              clock(a.created, options.zone).day <= day,
+          )
           .map((a) => {
             const p = progress(a, samples, samples[0]?.at ?? now, options.zone);
             const known =
@@ -339,7 +351,7 @@ export function restore(json: string) {
   for (const a of model.accounts) void Secure.deleteItemAsync("key." + a.id);
   query.clear();
   model.save({
-    accounts: value.accounts,
+    accounts: autoAccounts(value.accounts),
     options: { ...value.options, alarm: false, notify: false, float: false },
     since: value.since,
   });

@@ -22,8 +22,13 @@ export const catalog: Record<string, [string, string, string]> = {
 };
 export function rules(id: string) {
   switch (id) {
+    case "gfg":
+      return ["Solved count", "manual"];
     case "leetcode":
-      return ["manual","LeetHub"];
+    case "codechef":
+    case "hackerrank":
+    case "tuf":
+      return ["Profile only"];
     case "codeforces":
       return ["accepted", "any", "unique"];
     case "github":
@@ -54,7 +59,7 @@ export function adapter(
   const auth =
     platform === "monkeytype"
       ? "ApeKey"
-      : rules(platform)[0] === "manual"
+      : ["manual", "Profile only"].includes(rules(platform)[0])
         ? "manual"
         : "public";
   const minSeconds =
@@ -62,6 +67,7 @@ export function adapter(
   const validate = (h: string) =>
     auth === "manual" || (/^[a-zA-Z0-9_.-]{1,64}$/.test(h) && !/^\.+$/.test(h));
   async function load(handle: string, key?: string) {
+    if (platform === "gfg") throw Error("Use the solved count connection");
     if (auth === "manual") throw Error("Manual verification");
     if (!validate(handle)) throw Error("Invalid username");
     if (auth === "ApeKey" && !key) throw Error("Authentication required");
@@ -93,7 +99,7 @@ export function adapter(
         headers:
           auth === "ApeKey"
             ? { Authorization: "ApeKey " + key }
-            : { Accept: "application/json", "User-Agent":"The-Remainder" },
+            : { Accept: "application/json", "User-Agent": "The-Remainder" },
       }).catch(() => {
         throw Error("Offline or unreachable");
       });

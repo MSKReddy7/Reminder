@@ -4,13 +4,13 @@ A manual entry is a user assertion. Public visibility alone does not establish p
 
 | Platform | Decision | Evidence and limits |
 |---|---|---|
-| LeetCode | Public LeetHub mirror or manual | [Terms](https://leetcode.com/terms/) prohibit scraping. No sanctioned third-party GraphQL submission calendar access established. Calendar totals alone cannot verify verdicts. The app can instead read [GitHub commits](https://docs.github.com/en/rest/commits/commits), an indirect signal using commit time. |
-| CodeChef | Manual | [FAQ](https://www.codechef.com/faq) does not establish authorized submission access |
+| LeetCode | Profile only | [Terms](https://leetcode.com/terms/) prohibit scraping. No authorized public submission feed confirmed. |
+| CodeChef | Profile only | [Terms](https://www.codechef.com/terms) prohibit scraping. No authorized submission feed confirmed. |
 | Codeforces | Automatic | [user.status](https://codeforces.com/apiHelp/methods) public handle, creationTimeSeconds, id, OK verdict. Throttle shared IP. |
-| GeeksforGeeks | Manual | Practice history API unconfirmed |
-| TakeUForward | Manual | Sheet ticks cannot establish submission time |
+| GeeksforGeeks | Limited automatic | Public profile solved count, same-day increases only. If the identity or total cannot be verified, sync reports an error. |
+| TakeUForward | Profile only | [Automated access restrictions](https://takeuforward.org/terms-and-conditions) |
 | Monkeytype | Conditional | [Results API](https://api.monkeytype.com/docs) supports a public profile counter. Full result access requires owner's ApeKey, key-wide limits. Never take account passwords. |
-| HackerRank | Manual | [Work API](https://www.hackerrank.com/work/apidocs/v4) covers hiring |
+| HackerRank | Profile only | [Profile and REST crawl restrictions](https://www.hackerrank.com/robots.txt). The Work API covers hiring. |
 | HackerEarth | Manual | Assessment credentials do not grant general practice access |
 | AtCoder | Manual | No first-party cross-contest feed confirmed. Third party mirror needs separate review |
 | Codewars | Limited automatic | [Completed challenges](https://dev.codewars.com/) timestamps for kata completions only, repeat solutions unobservable |

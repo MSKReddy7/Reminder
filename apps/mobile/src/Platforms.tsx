@@ -6,11 +6,7 @@ import { Alert, View, Switch } from "react-native";
 import * as Secure from "expo-secure-store";
 import { catalog, adapter, rules } from "../../../packages/platform-adapters";
 import { useModel, query } from "./store";
-import {
-  leetHub,
-  readAccount,
-  repoValid,
-} from "../../../packages/platform-adapters/profiles";
+import { readAccount } from "../../../packages/platform-adapters/profiles";
 import { Page, Card, Row, T, Button, Field, useColors } from "./ui";
 export default function Platforms({ navigation }: any) {
   const m = useModel(),
@@ -21,7 +17,6 @@ export default function Platforms({ navigation }: any) {
     [r, rule] = useState(""),
     [t, target] = useState("1"),
     [key, secret] = useState(""),
-    [repository, repo] = useState(""),
     [name, title] = useState(""),
     [link, url] = useState(""),
     [w, wpm] = useState("0"),
@@ -35,7 +30,7 @@ export default function Platforms({ navigation }: any) {
     rule(a?.rule ?? rules(platform)[0]);
     target(String(a?.target ?? 1));
     secret("");
-    repo(a?.repository ?? "");
+
     title(a?.name ?? "");
     url(a?.url ?? "");
     wpm(String(a?.wpm ?? 0));
@@ -46,6 +41,7 @@ export default function Platforms({ navigation }: any) {
     const source = adapter(p),
       user = h.trim() || (r === "manual" ? name.trim() || "Local" : "");
     if (
+      !user ||
       !source.validate(user) ||
       !Number.isInteger(+t) ||
       +t < 1 ||
@@ -67,19 +63,20 @@ export default function Platforms({ navigation }: any) {
       return Alert.alert("This account is already connected");
     const old = m.accounts.find((a) => a.id === id),
       uid = id || Date.now().toString();
-    if (r === "LeetHub" && !repoValid(repository.trim()))
-      return Alert.alert("Enter your public GitHub repository as owner/name");
     try {
       if (test) {
         const saved =
           key.trim() || (await Secure.getItemAsync("key." + uid)) || undefined;
-        if (p === "monkeytype" && !saved) {
+        if (
+          (p === "gfg" && r === "Solved count") ||
+          (p === "monkeytype" && !saved)
+        ) {
           const { info } = await readAccount(
             {
               platform: p,
               handle: user,
               id: uid,
-              name: "Monkeytype",
+              name: catalog[p][0],
               url: source.url,
               target: +t,
               rule: r,
@@ -90,13 +87,11 @@ export default function Platforms({ navigation }: any) {
           );
           return Alert.alert(
             "Public profile connected",
-            info.profileStats?.tests + " lifetime tests",
+            info.profileStats?.tests +
+              (p === "gfg" ? " problems solved" : " lifetime tests"),
           );
         }
-        const items =
-          r === "LeetHub"
-            ? await leetHub(user, repository.trim())
-            : await source.recent(user, saved);
+        const items = await source.recent(user, saved);
         return Alert.alert(
           "Connected",
           items.length + " recent records returned.",
@@ -108,7 +103,8 @@ export default function Platforms({ navigation }: any) {
         await Secure.setItemAsync("key." + uid, key.trim());
       const a = {
         ...old,
-        repository: r === "LeetHub" ? repository.trim() : undefined,
+        checked: undefined,
+        error: undefined,
         platform: p,
         handle: user,
         name: p === "custom" ? name.trim() : catalog[p][0],
@@ -150,15 +146,17 @@ export default function Platforms({ navigation }: any) {
           <T color={c.dim}>
             {r === "manual"
               ? "Manual verification only. Log each completed activity from Today."
-              : r === "LeetHub"
-                ? "Counts timed LeetHub solution commits from your public GitHub repository. Commit time can differ from submission time."
-                : p === "github"
-                  ? "Public events can arrive late. Any counts all public events."
-                  : p === "codewars"
-                    ? "Unique kata completions only."
-                    : p === "monkeytype"
-                      ? "Without an ApeKey we track increases in your public test count after the first check each day. Add your own key for exact results and WPM."
-                      : "Accepted includes fresh submissions to previously solved problems."}
+              : r === "Profile only"
+                ? "No supported direct activity feed. Your profile stays available without reminders or manual completion."
+                : r === "Solved count"
+                  ? "Counts new problems after the first profile check each day. Repeat solves do not change the total."
+                  : p === "github"
+                    ? "Public events can arrive late. Any counts all public events."
+                    : p === "codewars"
+                      ? "Unique kata completions only."
+                      : p === "monkeytype"
+                        ? "Without an ApeKey we track increases in your public test count after the first check each day. Add your own key for exact results and WPM."
+                        : "Accepted includes fresh submissions to previously solved problems."}
           </T>
           {p === "custom" && (
             <>
@@ -181,13 +179,7 @@ export default function Platforms({ navigation }: any) {
               set={handle}
             />
           )}
-          {r === "LeetHub" && (
-            <Field
-              label="Public GitHub repository · owner/name"
-              value={repository}
-              set={repo}
-            />
-          )}
+
           {p === "monkeytype" && (
             <>
               <Field
@@ -206,10 +198,16 @@ export default function Platforms({ navigation }: any) {
               <Button key={x} label={x} active={x === r} on={() => rule(x)} />
             ))}
           </Row>
-          <Field label="Daily target · 1–500" value={t} set={target} />
+          {r !== "Profile only" && (
+            <Field label="Daily target · 1–500" value={t} set={target} />
+          )}
           <Row>
-            <Button label="Save goal" active on={() => save()} />
-            {r !== "manual" && (
+            <Button
+              label={r === "Profile only" ? "Save profile" : "Save goal"}
+              active
+              on={() => save()}
+            />
+            {r !== "manual" && r !== "Profile only" && (
               <Button label="Test connection" on={() => save(true)} />
             )}
             <Button label="Cancel" on={() => choose("")} />
@@ -315,15 +313,17 @@ export default function Platforms({ navigation }: any) {
                 <View style={{ flex: 1, gap: 3 }}>
                   <T bold>{label}</T>
                   <T color={c.dim} size={13}>
-                    {platform === "leetcode"
-                      ? "LeetHub or manual"
-                      : platform === "monkeytype"
-                        ? "Public profile or ApeKey"
-                        : rules(platform)[0] === "manual"
-                          ? "Manual"
-                          : adapter(platform).auth === "public"
-                            ? "Public API"
-                            : "ApeKey"}
+                    {rules(platform)[0] === "Profile only"
+                      ? "Profile only"
+                      : platform === "gfg"
+                        ? "Public solved count"
+                        : platform === "monkeytype"
+                          ? "Public profile or ApeKey"
+                          : rules(platform)[0] === "manual"
+                            ? "Manual"
+                            : adapter(platform).auth === "public"
+                              ? "Public API"
+                              : "ApeKey"}
                   </T>
                 </View>
                 <Plus size={20} color={c.green} />
