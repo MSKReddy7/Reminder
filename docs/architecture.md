@@ -1,0 +1,36 @@
+# Practice tracking and permission model
+
+## Evidence
+
+Each account has a platform, handle, target and rule. Multiple handles can share a platform. Account edits preserve identity. To change handles add the new one separately. Activity keys combine account and external submission ID. A second acceptance with a different ID counts again unless the unique rule is selected. UTC milliseconds are grouped by calendar date using Intl with the selected IANA zone. Midnight is the first instant with a different calendar date. History includes archived counts and separate unknown, rest, done and missed states. Unknown and rest days do not break a streak. Data received late can upgrade a previous partial record.
+
+SQLite stores evidence and daily summaries. MMKV holds goals and preferences. The app uses OS sandbox storage for these records, without an additional app-level history encryption key. SecureStore holds the server session and ApeKeys. Android backup is disabled. JSON contains handles and activity, CSV contains archived summaries. Never publish these files. Restoring JSON replaces local records and requires re-entering credentials. Local erase is separate from deleting a server account. Server retention is 90 days for submissions. Local evidence is pruned after 366 days on rollover. Daily aggregates persist until erasure.
+
+## Adapters
+
+See [matrix](feasibility.md) for platform-specific evidence and exclusions. The catalog includes 18 choices. Codeforces reads the latest 500 submissions, GitHub the latest 100 public events, Codewars the first 200 completed kata and Monkeytype up to 1000 results for the supplied ApeKey owner. These are bounded windows. Extremely active accounts or delayed feeds can undercount. GitHub public event time differs from commit author time. A push counts as a single event. Codewars cannot attest repeat solves. A Monkeytype label does not validate ownership of a public handle. Its key stays on the device. Tests must meet all speed, accuracy and duration thresholds individually.
+
+Add reviewed integrations in packages/platform-adapters. Supply a catalog entry, rules, validation, a fixed official HTTPS URL, limit policy and a mapper to Evidence. Add schema allowlisting for server publishing and cloud import, plus fixture tests. Custom sites use user-opened HTTPS links only. Manual entries are tagged reported, never silently elevated to API evidence. Exceptions preserve saved submissions. A refresh during cooldown can report rate limited.
+
+## Scheduling
+
+The phone reevaluates on launch, foreground transition and clock ticks. Background execution may be deferred. The server scans due records via BullMQ each minute, with a shared queue limiter and exponential retries. Default intervals are 30, 15, 5 and 2 minutes. Completed accounts defer until the next midnight. This is a small-instance design. Provider limits and backlog can extend those intervals.
+
+Android stores a minimal reminder snapshot, reconciles on boot, clock changes, WorkManager and AlarmManager broadcasts, and clears reminders on completion. The receiver rebuilds the next day from enabled goals. A floating panel is best effort while the app process lives. No accessibility service, full-screen intent, volume override or permanent foreground service is used. The notification refresh action reconciles cached state. Use the dashboard refresh to fetch new provider data. An alarm is an audible high-priority notification subject to channel settings. The OS can limit visible snooze buttons. The alarm can repeat until midnight or stop. Snoozing never extends past midnight.
+
+iOS schedules ordinary local notifications for remaining stages of the current day. ActivityKit starts when the running app can request an activity. AlarmKit is attempted when supported and authorized. Older systems use the notification fallback. System policies control dismissal, delivery and expiration. The app cannot independently guarantee future-day alarms while terminated.
+
+## Permissions and privacy
+
+| Access | Reason | If denied |
+|---|---|---|
+| Network | Provider requests, optional private backend | Read saved history, use manual logging |
+| Notifications | User-enabled reminders and tests | Dashboard remains usable |
+| Android draw over apps | Optional floating pill, granted in system settings | Progress notification |
+| Android schedule exact alarms | Optional user-selected final stage | Inexact scheduling, possible delay |
+| Android boot and vibration | Reconcile after unlock and use allowed channel vibration | Reopen to reconcile |
+| iOS Live Activities | Lock screen and island on eligible devices | Ordinary notification |
+| iOS alarms | Explicit scheduled practice alarm | Local notification |
+| Document picker and share sheet | Explicit backup and restore | Local operation |
+
+Revoke special access from system settings. Disable push before disconnecting or delete the server account to invalidate all its tokens. Do not input platform passwords. For a shared device consider lock-screen notification privacy and hiding the overlay. Battery restrictions, Doze, Focus and DND remain in effect.

@@ -1,0 +1,50 @@
+# The Remainder
+
+Android-first development build for daily practice accountability. The local app works without a server account. An optional self-hosted service checks public accounts when the phone is closed. This repository is under development. See [validation and remaining work](docs/testing.md) before using alarms or deploying.
+
+- [Platform and native feasibility, architectural decisions and references](docs/feasibility.md)
+- [Local storage, verification, platform adapters and permissions](docs/architecture.md)
+- [Backend deployment and API](docs/api.md)
+- [Test commands, limitations and device test plan](docs/testing.md)
+
+## Windows development
+
+Use a short path on an NTFS drive. Install Git, Node 22 LTS or compatible newer Node with npm, Android Studio, JDK 17, Android platform 36, build tools 36.0.0, platform tools, CMake 3.22.1 and NDK 27.1.12297006. Use SDK Manager to accept required licenses. Enable hardware virtualization for the emulator or connect an authorized USB debug device.
+
+Run from the repository root in PowerShell. Set JAVA_HOME to your actual JDK 17 directory.
+
+```powershell
+$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+$env:JAVA_HOME="C:\Program Files\Java\jdk-17"
+$env:Path="$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
+npm.cmd ci
+npm.cmd run generate
+npm.cmd run check
+npm.cmd test
+adb devices
+npm.cmd run android
+```
+
+Use `npm.cmd start -w mobile` to restart Metro for an installed development build. Expo Go cannot load these bridges. Keep the checked-in Android project. A clean Expo prebuild would replace native edits. Do not commit generated credentials.
+
+Choose platforms on the first screen. Set a public username or manual label, rule and target. Open Settings to configure the IANA time zone, stage times, quiet hours and permissions. Test on the actual device before relying on delivery. Defaults are Asia/Kolkata and 12:00, 17:00 and 23:00. Notifications, overlays and alarms start disabled. History is populated across midnight. Local mode only fetches providers while active. An Android reminder can still show the last snapshot in the background.
+
+## APK and AAB
+
+```powershell
+Set-Location apps/mobile/android
+$env:NODE_ENV="development"
+.\gradlew.bat :app:assembleDebug
+$env:NODE_ENV="production"
+.\gradlew.bat :app:assembleRelease :app:bundleRelease
+```
+
+Find artifacts in `app/build/outputs/apk` and `app/build/outputs/bundle`. Debug requires Metro. For a single emulator use `-PreactNativeArchitectures=x86_64`. Release outputs are unsigned by default. Use Android Studio's Generate Signed Bundle or APK with an external upload key, store credentials outside Git and verify the signing certificate and application ID before internal testing. Do not distribute debug builds.
+
+## iOS development on macOS
+
+Install Xcode with iOS 26 SDK, CocoaPods and the same Node dependencies. In apps/mobile run `npx expo prebuild --platform ios`. The local PracticeKit module lives under modules/remainder/ios. Open the generated workspace and add a Widget Extension target with Live Activity support. Set deployment to at least iOS 16.4. Replace generated widget entry points with ios-extension/PracticeWidget.swift and include modules/remainder/ios/Practice.swift in the extension. Keep RemainderModule.swift in the app pod only. Select a development team, assign unique bundle identifiers, embed the extension, and verify NSSupportsLiveActivities and NSAlarmKitUsageDescription in the app Info.plist. For push also enable Push Notifications and Background Modes → Remote notifications. Run `npx expo run:ios --device` and test on supported hardware. Archive through Xcode after validation. Do not regenerate the extension project after configuring it without saving your work.
+
+## Repository
+
+npm workspaces hold the React Native app, Fastify process, shared evidence types, adapter registry and pure reminder engine. PostgreSQL migrations live in prisma/migrations. The Windows workspace uses local Git on main. No GitHub destination or distribution signing identity is assumed.

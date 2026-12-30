@@ -6,5 +6,5 @@ $runtime=(Get-ChildItem $lib -Filter 'kotlin-stdlib-*.jar' | Select-Object -Firs
 New-Item .tmp -ItemType Directory -Force | Out-Null
 java -cp "$lib\*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$runtime" -d .tmp/policy.jar apps/mobile/android/app/src/main/java/app/theremainder/mobile/Policy.kt tests/PolicyTest.kt
 if($LASTEXITCODE){throw "Compiler failed"}
-java -cp ".tmp/policy.jar;$runtime" app.theremainder.mobile.PolicyTestKt
+java -cp ".tmp/policy.jar$([System.IO.Path]::PathSeparator)$runtime" app.theremainder.mobile.PolicyTestKt
 if($LASTEXITCODE){throw "Policy test failed"}

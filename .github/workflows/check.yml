@@ -1,0 +1,53 @@
+name: Verify The Remainder
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: remainder
+          POSTGRES_DB: remainder
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U remainder" --health-interval 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://remainder:${{ github.run_id }}@localhost:5432/remainder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run generate
+      - run: npx prisma migrate deploy
+      - run: npm run check
+      - run: npm test
+      - run: node --import tsx --test tests/api.integration.ts
+      - run: npx expo export --platform android --platform ios
+        working-directory: apps/mobile
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NODE_ENV: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: bash gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64 --max-workers=2
+        working-directory: apps/mobile/android
+      - run: ./tests/policy.ps1
+        shell: pwsh
