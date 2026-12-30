@@ -17,6 +17,18 @@ const account = goal
     url: z.string().regex(/^https:\/\/[a-z0-9.-]+(?:\/[^\s]*)?$/i),
     name: str,
     created: timestamp,
+    repository: z
+      .string()
+      .regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/)
+      .optional(),
+    profileStats: z
+      .object({
+        tests: z.int().nonnegative(),
+        day,
+        baseline: z.int().nonnegative(),
+      })
+      .optional(),
+    publicOnly: z.boolean().optional(),
     wpm: z.number().optional(),
     accuracy: z.number().optional(),
     seconds: z.number().optional(),
@@ -37,12 +49,18 @@ const event = z.object({
   accepted: z.boolean(),
   type: str,
   source: z.enum(["api", "manual"]),
-  confidence: z.enum(["direct", "reported"]),
+  confidence: z.enum(["direct", "reported", "indirect"]),
   wpm: z.number().optional(),
   accuracy: z.number().optional(),
   seconds: z.number().optional(),
 });
 const minute = z.int().min(1).max(1439);
+export const profileSeed = z.array(
+  z.object({
+    account: account.and(z.object({ checked: timestamp.optional() })),
+    events: z.array(event),
+  }),
+);
 const options = z.object({
   zone: str.refine((s) => {
     try {

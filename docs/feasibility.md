@@ -4,12 +4,12 @@ A manual entry is a user assertion. Public visibility alone does not establish p
 
 | Platform | Decision | Evidence and limits |
 |---|---|---|
-| LeetCode | Manual | [Terms](https://leetcode.com/terms/) prohibit scraping. No sanctioned third-party GraphQL submission calendar access established. Calendar totals alone cannot verify verdicts. |
+| LeetCode | Public LeetHub mirror or manual | [Terms](https://leetcode.com/terms/) prohibit scraping. No sanctioned third-party GraphQL submission calendar access established. Calendar totals alone cannot verify verdicts. The app can instead read [GitHub commits](https://docs.github.com/en/rest/commits/commits), an indirect signal using commit time. |
 | CodeChef | Manual | [FAQ](https://www.codechef.com/faq) does not establish authorized submission access |
 | Codeforces | Automatic | [user.status](https://codeforces.com/apiHelp/methods) public handle, creationTimeSeconds, id, OK verdict. Throttle shared IP. |
 | GeeksforGeeks | Manual | Practice history API unconfirmed |
 | TakeUForward | Manual | Sheet ticks cannot establish submission time |
-| Monkeytype | Conditional | [Results API](https://api.monkeytype.com/docs) requires owner's ApeKey, key-wide limits. Never take account passwords. |
+| Monkeytype | Conditional | [Results API](https://api.monkeytype.com/docs) supports a public profile counter. Full result access requires owner's ApeKey, key-wide limits. Never take account passwords. |
 | HackerRank | Manual | [Work API](https://www.hackerrank.com/work/apidocs/v4) covers hiring |
 | HackerEarth | Manual | Assessment credentials do not grant general practice access |
 | AtCoder | Manual | No first-party cross-contest feed confirmed. Third party mirror needs separate review |

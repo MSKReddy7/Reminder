@@ -8,7 +8,7 @@ export type Evidence = {
   accepted: boolean;
   type: string;
   source: "api" | "manual";
-  confidence: "direct" | "reported";
+  confidence: "direct" | "reported" | "indirect";
   wpm?: number;
   accuracy?: number;
   seconds?: number;
@@ -23,6 +23,9 @@ export type Goal = {
   seconds?: number;
 };
 export type Account = Goal & {
+  repository?: string;
+  profileStats?: { tests: number; day: string; baseline: number };
+  publicOnly?: boolean;
   id: string;
   enabled: boolean;
   name: string;

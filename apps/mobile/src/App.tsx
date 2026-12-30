@@ -22,6 +22,7 @@ import {
   quiet,
 } from "../../../packages/reminder-engine";
 import { catalog } from "../../../packages/platform-adapters";
+import { profileLink } from "../../../packages/platform-adapters/profiles";
 import { useModel, query, resting, sync } from "./store";
 import { Page, Card, T, Button, Row, Ring, useColors } from "./ui";
 import Platforms from "./Platforms";
@@ -96,6 +97,18 @@ function Monitor() {
   const { m, tick, now, o, end, day, goals, pending, paused, plan, minute } =
     useDaily();
   const isQuiet = quiet(minute, o.quietStart, o.quietEnd);
+  useEffect(() => {
+    const model = useModel.getState();
+    if (!model.options.vacation)
+      for (const account of model.accounts) {
+        if (
+          account.enabled &&
+          account.rule !== "manual" &&
+          Date.now() - (account.checked ?? 0) > 65000
+        )
+          void model.refresh(account.id);
+      }
+  }, []);
   useEffect(() => {
     const pull = () => {
       if (AppState.currentState === "active") void sync(false).catch(() => {});
@@ -257,84 +270,178 @@ function Today({ navigation }: any) {
         <View style={{ flex: 1 }} />
         <Button label="Manage +" on={go("Platforms")} />
       </Row>
-      {goals.map((a) => (
-        <Card key={a.id}>
-          <Row>
+      {goals.map((a) => {
+        const recent = m.events.filter(
+          (e) =>
+            e.handle === a.handle && e.platform === a.platform && e.at <= now,
+        );
+        const last = recent[0];
+        const profile = profileLink(a);
+        return (
+          <Card key={a.id}>
+            <Row>
+              <View
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 13,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: catalog[a.platform][2],
+                }}
+              >
+                <T color="#101317" bold>
+                  {a.name.slice(0, 2).toUpperCase()}
+                </T>
+              </View>
+              <View style={{ flex: 1 }}>
+                <T bold size={17}>
+                  {a.name}
+                </T>
+                <T color={c.dim} size={13}>
+                  {a.handle}
+                </T>
+              </View>
+              <T color={a.done ? c.green : a.error ? c.dim : c.warn} bold>
+                {a.count} / {a.target}
+              </T>
+            </Row>
             <View
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 13,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: catalog[a.platform][2],
-              }}
+              style={{ height: 5, borderRadius: 4, backgroundColor: c.line }}
             >
-              <T color="#101317" bold>
-                {a.name.slice(0, 2).toUpperCase()}
-              </T>
+              <View
+                style={{
+                  borderRadius: 4,
+                  height: 5,
+                  width: (Math.min(100, (100 * a.count) / a.target) +
+                    "%") as any,
+                  backgroundColor: a.done ? c.green : c.warn,
+                }}
+              />
             </View>
-            <View style={{ flex: 1 }}>
-              <T bold size={17}>
-                {a.name}
-              </T>
-              <T color={c.dim} size={13}>
-                {a.handle}
-              </T>
-            </View>
-            <T color={a.done ? c.green : a.error ? c.dim : c.warn} bold>
-              {a.count} / {a.target}
+            <T color={a.done ? c.green : c.dim}>
+              {a.done ? "Completed" : a.error ? "Unknown" : "Pending"} ·{" "}
+              {a.manual
+                ? "Manual entry"
+                : a.rule === "manual"
+                  ? "Manual verification"
+                  : a.rule === "LeetHub"
+                    ? "LeetHub via GitHub"
+                    : a.publicOnly
+                      ? "Public test count"
+                      : a.rule}
+              {m.busy.includes(a.id)
+                ? " · Syncing…"
+                : a.error
+                  ? " · " + a.error
+                  : ""}
             </T>
-          </Row>
-          <View style={{ height: 5, borderRadius: 4, backgroundColor: c.line }}>
-            <View
-              style={{
-                borderRadius: 4,
-                height: 5,
-                width: (Math.min(100, (100 * a.count) / a.target) + "%") as any,
-                backgroundColor: a.done ? c.green : c.warn,
-              }}
-            />
-          </View>
-          <T color={a.done ? c.green : c.dim}>
-            {a.done ? "Completed" : a.error ? "Unknown" : "Pending"} ·{" "}
-            {a.manual ? "Manual entry" : a.rule}
-            {m.busy.includes(a.id)
-              ? " · Syncing…"
-              : a.error
-                ? " · " + a.error
-                : ""}
-          </T>
-          <T size={13} color={c.dim}>
-            Last activity {stamp(a.last)} / Synced {stamp(a.checked)}
-          </T>
-          <Row>
-            <Button
-              label="Practise ↗"
-              active={!a.done}
-              on={() =>
-                Linking.openURL(a.url).catch(() =>
-                  Alert.alert("Cannot open website"),
-                )
-              }
-            />
-            {a.rule !== "manual" && (
-              <Button label="Refresh" on={() => m.refresh(a.id)} />
+            {a.rule === "manual" ? (
+              <T size={13} color={c.dim}>
+                Open your profile to check activity, then log each practice
+                session here.
+              </T>
+            ) : (
+              <>
+                {a.publicOnly && a.profileStats && (
+                  <T size={13} color={c.dim}>
+                    {a.profileStats.tests} lifetime tests ·{" "}
+                    {a.wpm || a.accuracy || a.seconds
+                      ? "Add your ApeKey to verify thresholds."
+                      : "Tracking increases since the first check today. Earlier tests require an ApeKey or manual entry."}
+                  </T>
+                )}
+                {a.rule === "LeetHub" && (
+                  <T size={13} color={c.dim}>
+                    Using solution commit time from {a.repository}. Unsynced
+                    solves may be missing.
+                  </T>
+                )}
+                {last && (
+                  <T size={14} bold>
+                    {last.title} · {stamp(last.at)}
+                  </T>
+                )}
+                <T size={13} color={c.dim}>
+                  Today {a.count} · {recent.length} saved activities · Last sync{" "}
+                  {stamp(a.checked)}
+                </T>
+              </>
             )}
-            {!a.done && (a.rule === "manual" || a.error) && (
+            <Row>
               <Button
-                label="Log +1"
+                label="Practise ↗"
+                active={!a.done}
                 on={() =>
-                  Alert.alert("Log one manual activity?", a.name, [
-                    { text: "Cancel" },
-                    { text: "Log", onPress: () => m.record(a) },
-                  ])
+                  Linking.openURL(a.url).catch(() =>
+                    Alert.alert("Cannot open website"),
+                  )
                 }
               />
-            )}
-          </Row>
-        </Card>
-      ))}
+              {a.rule !== "manual" && (
+                <Button label="Refresh" on={() => m.refresh(a.id)} />
+              )}
+              {profile !== a.url && (
+                <Button
+                  label="Profile ↗"
+                  on={() =>
+                    Linking.openURL(profile).catch(() =>
+                      Alert.alert("Cannot open profile"),
+                    )
+                  }
+                />
+              )}
+              {recent.length > 0 && (
+                <Button
+                  label="Activity"
+                  on={() =>
+                    Alert.alert(
+                      a.name + " · Recent activity",
+                      recent
+                        .slice(0, 8)
+                        .map((e) => {
+                          const t = clock(e.at, o.zone);
+                          return (
+                            t.day +
+                            " " +
+                            t.time +
+                            "  ·  " +
+                            e.title +
+                            " (" +
+                            (e.source === "manual"
+                              ? "manual"
+                              : e.type === "submission"
+                                ? e.accepted
+                                  ? "accepted"
+                                  : "attempt"
+                                : e.type) +
+                            ")"
+                          );
+                        })
+                        .join("\n\n"),
+                    )
+                  }
+                />
+              )}
+              {!a.done &&
+                (a.rule === "manual" ||
+                  a.error ||
+                  a.publicOnly ||
+                  a.rule === "LeetHub") && (
+                  <Button
+                    label="Log +1"
+                    on={() =>
+                      Alert.alert("Log one manual activity?", a.name, [
+                        { text: "Cancel" },
+                        { text: "Log", onPress: () => m.record(a) },
+                      ])
+                    }
+                  />
+                )}
+            </Row>
+          </Card>
+        );
+      })}
     </Page>
   );
 }
@@ -406,6 +513,29 @@ function History() {
       </Card>
       <Card>
         <T bold>{m.events.length} saved activities</T>
+        {m.events.slice(0, 10).map((e) => {
+          const date = clock(e.at, m.options.zone);
+          return (
+            <View
+              key={JSON.stringify([e.platform, e.handle, e.id])}
+              style={{ gap: 3 }}
+            >
+              <T size={12} color={c.dim}>
+                {date.day} · {date.time} · {catalog[e.platform][0]}
+              </T>
+              <T>
+                {e.title} ·{" "}
+                {e.source === "manual"
+                  ? "Manual"
+                  : e.type === "submission"
+                    ? e.accepted
+                      ? "Accepted"
+                      : "Attempt"
+                    : e.type}
+              </T>
+            </View>
+          );
+        })}
         {m.accounts.map((a) => {
           const rows = records.flatMap((d) =>
             d.results.filter((r) => r.id === a.id),

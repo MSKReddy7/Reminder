@@ -22,6 +22,8 @@ export const catalog: Record<string, [string, string, string]> = {
 };
 export function rules(id: string) {
   switch (id) {
+    case "leetcode":
+      return ["manual","LeetHub"];
     case "codeforces":
       return ["accepted", "any", "unique"];
     case "github":
@@ -91,7 +93,7 @@ export function adapter(
         headers:
           auth === "ApeKey"
             ? { Authorization: "ApeKey " + key }
-            : { Accept: "application/json" },
+            : { Accept: "application/json", "User-Agent":"The-Remainder" },
       }).catch(() => {
         throw Error("Offline or unreachable");
       });

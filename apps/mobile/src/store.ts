@@ -4,6 +4,8 @@ import * as SQLite from "expo-sqlite";
 import * as Secure from "expo-secure-store";
 import { QueryClient } from "@tanstack/react-query";
 import { adapter } from "../../../packages/platform-adapters";
+import { readAccount } from "../../../packages/platform-adapters/profiles";
+import { snapshot, remote, sessionSchema, profileSeed } from "./transfer";
 import { clock, progress, daysBack } from "../../../packages/reminder-engine";
 import {
   defaults,
@@ -84,6 +86,37 @@ const data: Data = JSON.parse(kv.getString("model") ?? "null") ?? {
   options: initial,
   since: clock(Date.now(), zone).day,
 };
+// Optional personal builds ship a one-time public profile import. Never include secrets.
+const preset = process.env.EXPO_PUBLIC_PRACTICE_PROFILES;
+if (preset && !kv.getBoolean("profilesImported")) {
+  const rows = profileSeed.parse(JSON.parse(preset));
+  db.withTransactionSync(() => {
+    for (const { account, events } of rows) {
+      const existing = data.accounts.find(
+        (a) =>
+          a.platform === account.platform &&
+          a.handle.toLowerCase() === account.handle.toLowerCase(),
+      );
+      if (existing) {
+        if (account.repository && existing.rule === "manual")
+          Object.assign(existing, {
+            repository: account.repository,
+            rule: "LeetHub",
+          });
+        if (!existing.enabled) continue;
+      } else data.accounts.push(account);
+      for (const e of events)
+        if (
+          e.platform === account.platform &&
+          e.handle === account.handle &&
+          e.source === "api"
+        )
+          put(existing?.id ?? account.id, e);
+    }
+  });
+  kv.set("model", JSON.stringify(data));
+  kv.set("profilesImported", true);
+}
 export const useModel = create<Model>((set, get) => ({
   ...data,
   options: { ...initial, ...data.options },
@@ -109,19 +142,34 @@ export const useModel = create<Model>((set, get) => ({
     let patch: Partial<Account>;
     try {
       const key = await Secure.getItemAsync("key." + id);
-      const events = await query.fetchQuery({
+      const { events, info } = await query.fetchQuery({
         queryKey: ["recent", id],
-        queryFn: () => adapter(a.platform).recent(a.handle, key ?? undefined),
+        queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
         retry: false,
         staleTime: 15000,
       });
       if (!get().accounts.includes(a)) return;
-      db.withTransactionSync(() =>
+      db.withTransactionSync(() => {
+        if (a.platform === "monkeytype" && key)
+          db.runSync(
+            "DELETE FROM evidence WHERE account=? AND id LIKE 'profile.%'",
+            id,
+          );
         events
           .filter((e) => e.at > Date.now() - 366 * 86400000)
-          .forEach((e) => put(id, e)),
-      );
-      patch = { checked: Date.now(), error: undefined };
+          .forEach((e) => {
+            if (e.type === "counter")
+              db.runSync(
+                "INSERT OR IGNORE INTO evidence VALUES(?,?,?,?)",
+                id,
+                e.id,
+                e.at,
+                JSON.stringify(e),
+              );
+            else put(id, e);
+          });
+      });
+      patch = { ...info, checked: Date.now(), error: undefined };
       reconcileHistory();
     } catch (e) {
       patch = { error: e instanceof Error ? e.message : "API unavailable" };
@@ -265,7 +313,6 @@ export function erase() {
   });
   useModel.setState({ archive: [], events: [] });
 }
-import { snapshot, remote, sessionSchema } from "./transfer";
 import { catalog } from "../../../packages/platform-adapters";
 export function restore(json: string) {
   const value = snapshot.parse(JSON.parse(json));
