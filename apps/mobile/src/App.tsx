@@ -50,7 +50,8 @@ function useClock() {
 }
 function useDaily() {
   const m = useModel(),
-    now = useClock(),
+    tick = useClock(),
+    now = Date.now(),
     o = m.options,
     { day, minute, time } = clock(now, o.zone);
   const end = useMemo(() => midnight(now, o.zone), [day, o.zone]);
@@ -74,6 +75,7 @@ function useDaily() {
     ...(done && pending.length === 0 ? ["done" as const] : []),
   ]);
   return {
+    tick,
     m,
     now,
     o,
@@ -91,7 +93,7 @@ function useDaily() {
   };
 }
 function Monitor() {
-  const { m, now, o, end, day, goals, pending, paused, plan, minute } =
+  const { m, tick, now, o, end, day, goals, pending, paused, plan, minute } =
     useDaily();
   const isQuiet = quiet(minute, o.quietStart, o.quietEnd);
   useEffect(() => {
@@ -129,7 +131,7 @@ function Monitor() {
           void m.refresh(a.id);
       }
     }
-  }, [now, paused]);
+  }, [tick, paused]);
   return null;
 }
 function Today({ navigation }: any) {
@@ -201,10 +203,19 @@ function Today({ navigation }: any) {
                 <T color={c.dim}>
                   {paused
                     ? "Paused"
-                    : ["Monitoring", "Notification", "Floating", "Alarm"][
-                        plan.level
-                      ]}{" "}
-                  stage
+                    : !pending.length
+                      ? "Reminders cleared"
+                      : !o.notify && !o.alarm && !o.float
+                        ? "Reminders off"
+                        : quiet(minute, o.quietStart, o.quietEnd)
+                          ? "Quiet hours"
+                          : plan.level >= 3 && o.alarm
+                            ? "Alarm stage"
+                            : plan.level >= 2 && o.float
+                              ? "Floating stage"
+                              : plan.level >= 1 && o.notify
+                                ? "Notification stage"
+                                : "Monitoring"}
                 </T>
               </View>
             </Row>
@@ -212,9 +223,21 @@ function Today({ navigation }: any) {
               <T color={c.dim}>
                 Reset in {fmt(Math.ceil((end - now) / 60000))}
               </T>
-              {!paused && pending.length > 0 && plan.next < 1440 && (
-                <T color={c.dim}>Next stage in {fmt(plan.next - minute)}</T>
-              )}
+              {!paused &&
+                pending.length > 0 &&
+                o.minutes
+                  .filter(
+                    (start, i) =>
+                      start > minute &&
+                      [o.notify, o.float, o.alarm][i] &&
+                      !quiet(start, o.quietStart, o.quietEnd),
+                  )
+                  .slice(0, 1)
+                  .map((start) => (
+                    <T key={start} color={c.dim}>
+                      Next reminder in {fmt(start - minute)}
+                    </T>
+                  ))}
             </Row>
           </Card>
           <Row>
