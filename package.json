@@ -1,0 +1,23 @@
+{
+  "name": "the-remainder",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "start": "tsx apps/server/src/index.ts",
+    "android": "npm run android -w mobile",
+    "generate": "prisma generate"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "tsx": "^4.20.0",
+    "@types/node": "^24",
+    "@types/react": "~19.2.0",
+    "prisma": "6.19.2",
+    "prettier": "^3.6.0"
+  }
+}

@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: remainder
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U remainder"]
+      interval: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - jobs:/data
+  api:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      INVITE_SECRET: ${INVITE_SECRET:?set INVITE_SECRET}
+      DATABASE_URL: postgresql://remainder:${POSTGRES_PASSWORD}@db:5432/remainder
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+volumes:
+  data:
+  jobs:

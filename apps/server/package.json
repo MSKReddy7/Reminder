@@ -1,0 +1,11 @@
+{
+  "name": "remainder-server",
+  "private": true,
+  "dependencies": {
+    "@prisma/client": "6.19.2",
+    "fastify": "^5",
+    "@fastify/rate-limit": "^10",
+    "bullmq": "^5",
+    "zod": "^4"
+  }
+}

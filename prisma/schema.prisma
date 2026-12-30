@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String         @id @default(uuid())
+  created     DateTime       @default(now())
+  devices     Device[]
+  accounts    Account[]
+  preferences Preference?
+  schedule    Schedule?
+  events      Notification[]
+}
+
+model Preference {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zone   String @default("Asia/Kolkata")
+}
+
+model Schedule {
+  userId  String @id
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  minutes Int[]
+}
+
+model Device {
+  id      String   @id @default(uuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  digest  String   @unique
+  created DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Platform {
+  id       String    @id
+  accounts Account[]
+}
+
+model Account {
+  id          String       @id @default(uuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platformId  String
+  platform    Platform     @relation(fields: [platformId], references: [id])
+  handle      String
+  enabled     Boolean      @default(true)
+  goal        Goal?
+  submissions Submission[]
+  days        Completion[]
+  sync        SyncJob?
+  streak      Streak?
+  credential  Credential?
+
+  @@unique([userId, platformId, handle])
+}
+
+model Credential {
+  accountId String    @id
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  provider  String
+  expires   DateTime?
+}
+
+model Goal {
+  accountId String  @id
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  rule      String
+  target    Int
+}
+
+model Submission {
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId String
+  at         DateTime @db.Timestamptz
+  evidence   Json
+
+  @@id([accountId, externalId])
+  @@index([accountId, at])
+}
+
+model Completion {
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  day       String
+  count     Int
+  status    String
+
+  @@id([accountId, day])
+}
+
+model SyncJob {
+  accountId String    @id
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  due       DateTime  @default(now())
+  checked   DateTime?
+  error     String?
+
+  @@index([due])
+}
+
+model Streak {
+  accountId String  @id
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  current   Int
+  best      Int
+}
+
+model Notification {
+  id     String   @id @default(uuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at     DateTime @default(now())
+  kind   String
+
+  @@index([userId, at])
+}

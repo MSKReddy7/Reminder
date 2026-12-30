@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "The Remainder",
+    "slug": "the-remainder",
+    "version": "1.0.0",
+    "scheme": "remainder",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.theremainder.mobile",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "app.theremainder.mobile",
+      "infoPlist": {
+        "NSSupportsLiveActivities": true
+      }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-notifications"
+    ]
+  }
+}
