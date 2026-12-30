@@ -19,6 +19,8 @@ services:
     build: .
     ports: ["127.0.0.1:3000:3000"]
     environment:
+      PUSH_KEY: ${PUSH_KEY:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       INVITE_SECRET: ${INVITE_SECRET:?set INVITE_SECRET}
       DATABASE_URL: postgresql://remainder:${POSTGRES_PASSWORD}@db:5432/remainder
       REDIS_URL: redis://redis:6379

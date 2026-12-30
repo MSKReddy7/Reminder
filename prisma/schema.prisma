@@ -34,6 +34,7 @@ model Device {
   userId  String
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   digest  String   @unique
+  push    String?
   created DateTime @default(now())
 
   @@index([userId])

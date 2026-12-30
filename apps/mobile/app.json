@@ -16,13 +16,11 @@
     "ios": {
       "bundleIdentifier": "app.theremainder.mobile",
       "infoPlist": {
-        "NSSupportsLiveActivities": true
+        "NSSupportsLiveActivities": true,
+        "UIBackgroundModes": ["remote-notification"],
+        "NSAlarmKitUsageDescription": "Schedule a practice alarm when daily goals are still incomplete."
       }
     },
-    "plugins": [
-      "expo-sqlite",
-      "expo-secure-store",
-      "expo-notifications"
-    ]
+    "plugins": ["expo-sqlite", "expo-secure-store", "expo-notifications"]
   }
 }
