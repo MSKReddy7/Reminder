@@ -387,6 +387,12 @@ export async function sync(publish: boolean) {
         };
         merged.push(a);
       }
+      const verified = row.sync.checked ? Date.parse(row.sync.checked) : 0;
+      if (verified > (a.checked ?? 0)) {
+        const index = merged.indexOf(a);
+        a = { ...a, checked: verified, error: row.sync.error ?? undefined };
+        merged[index] = a;
+      }
       for (const { evidence } of row.submissions)
         if (
           evidence.source === "api" &&

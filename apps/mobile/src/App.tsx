@@ -19,6 +19,7 @@ import {
   stage,
   progress,
   streak,
+  quiet,
 } from "../../../packages/reminder-engine";
 import { catalog } from "../../../packages/platform-adapters";
 import { useModel, query, resting, sync } from "./store";
@@ -90,7 +91,9 @@ function useDaily() {
   };
 }
 function Monitor() {
-  const { m, now, o, end, day, goals, pending, paused, plan } = useDaily();
+  const { m, now, o, end, day, goals, pending, paused, plan, minute } =
+    useDaily();
+  const isQuiet = quiet(minute, o.quietStart, o.quietEnd);
   useEffect(() => {
     const pull = () => {
       if (AppState.currentState === "active") void sync(false).catch(() => {});
@@ -107,10 +110,16 @@ function Monitor() {
     goals: goals.map((a) => ({ name: a.name, url: a.url, done: a.done })),
   });
   useEffect(() => {
-    schedule(payload).catch((e) =>
-      console.warn("Scheduling unavailable", String(e)),
-    );
-  }, [payload, plan.level]);
+    const reconcile = () =>
+      schedule(payload).catch((e) =>
+        console.warn("Scheduling unavailable", String(e)),
+      );
+    void reconcile();
+    const listener = AppState.addEventListener("change", (status) => {
+      if (status === "active" && Date.now() < end) void reconcile();
+    });
+    return () => listener.remove();
+  }, [payload, plan.level, isQuiet]);
   useEffect(() => {
     if (paused || AppState.currentState !== "active") return;
     for (const a of pending) {

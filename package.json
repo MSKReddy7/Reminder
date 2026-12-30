@@ -19,5 +19,17 @@
     "@types/react": "~19.2.0",
     "prisma": "6.19.2",
     "prettier": "^3.6.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6",
+      "deepmerge-ts": "8.0.3"
+    },
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    },
+    "bullmq": {
+      "semver": "7.8.6"
+    }
   }
 }
