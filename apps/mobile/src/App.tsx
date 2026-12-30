@@ -6,9 +6,35 @@ import {
   Alert,
   StatusBar,
   ScrollView,
+  ActivityIndicator,
+  useWindowDimensions,
 } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import Animated, {
+  useSharedValue,
+  useReducedMotion,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+} from "react-native-reanimated";
+import { Orbit } from "./Orbit";
+import { Mark, Brand } from "./Marks";
+import {
+  RefreshCw,
+  Bell,
+  Clock3,
+  Flame,
+  Trophy,
+  Plus,
+  ChevronUp,
+  ChevronDown,
+  CircleCheck,
+  ArrowUpRight,
+  LayoutDashboard,
+  Layers3,
+  ChartNoAxesCombined,
+  Settings2,
+} from "lucide-react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -24,11 +50,22 @@ import {
 import { catalog } from "../../../packages/platform-adapters";
 import { profileLink } from "../../../packages/platform-adapters/profiles";
 import { useModel, query, resting, sync } from "./store";
-import { Page, Card, T, Button, Row, Ring, useColors } from "./ui";
+import {
+  Page,
+  Card,
+  T,
+  Button,
+  Row,
+  Tap,
+  Reveal,
+  IconButton,
+  Caption,
+  useColors,
+} from "./ui";
 import Platforms from "./Platforms";
 import Settings from "./Settings";
 import { schedule } from "./native";
-const Stack = createNativeStackNavigator();
+const Tabs = createBottomTabNavigator();
 const fmt = (n: number) => Math.floor(n / 60) + "h " + (n % 60) + "m";
 function useClock() {
   const [now, set] = useState(Date.now);
@@ -164,285 +201,585 @@ function Today({ navigation }: any) {
       stats,
     } = useDaily(),
     c = useColors();
+  const [open, expand] = useState<string | null>(null),
+    [filter, select] = useState("All");
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 355 || fontScale > 1.28;
+  const pageWidth = Math.min(720, width) - 36;
+  const ringSize = Math.min(188, Math.round(((pageWidth - 24) * 5) / 12));
+  const scroll = useSharedValue(0),
+    reduced = useReducedMotion();
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scroll.value = event.contentOffset.y;
+  });
+  const motion = useAnimatedStyle(() => {
+    const fraction = reduced ? 0 : Math.min(1, Math.max(0, scroll.value / 240));
+    return {
+      opacity: 1 - 0.45 * fraction,
+      transform: [
+        { translateY: fraction * 18 },
+        { scale: 1 - 0.04 * fraction },
+      ],
+    };
+  });
   const stamp = (at?: number) =>
     at
       ? clock(at, o.zone).day === day
         ? clock(at, o.zone).time
         : clock(at, o.zone).day
       : "—";
+  const date = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    timeZone: o.zone,
+  }).format(now);
   const go = (screen: string) => () => navigation.navigate(screen);
+  const show = goals.filter(
+    (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
+  );
+  const next = o.minutes.find(
+    (start, i) =>
+      start > minute &&
+      [o.notify, o.float, o.alarm][i] &&
+      !quiet(start, o.quietStart, o.quietEnd),
+  );
+  const status = paused
+    ? "Paused"
+    : !pending.length
+      ? "All clear"
+      : !o.notify && !o.alarm && !o.float
+        ? "Off"
+        : quiet(minute, o.quietStart, o.quietEnd)
+          ? "Quiet hours"
+          : plan.level >= 3 && o.alarm
+            ? "Alarm"
+            : plan.level >= 2 && o.float
+              ? "Floating"
+              : plan.level >= 1 && o.notify
+                ? "On"
+                : "Monitoring";
+  const refresh = () => {
+    for (const a of goals) if (a.rule !== "manual") void m.refresh(a.id);
+  };
   return (
-    <Page>
-      <Row>
-        <View style={{ flex: 1 }}>
-          <T size={13} color={c.green} bold>
-            {day} / {time}
-          </T>
-          <T size={30} bold>
-            The Remainder
-          </T>
-        </View>
-        <Button label="Settings" on={go("Settings")} />
-      </Row>
+    <Animated.ScrollView
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      showsVerticalScrollIndicator={false}
+      style={{ backgroundColor: c.bg }}
+      contentContainerStyle={{
+        paddingHorizontal: 18,
+        paddingTop: 12,
+        gap: 16,
+        paddingBottom: 36,
+        maxWidth: 720,
+        width: "100%",
+        alignSelf: "center",
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 8,
+        }}
+      >
+        <Brand />
+        <Row>
+          {m.busy.length ? (
+            <View style={{ width: 44 }}>
+              <ActivityIndicator color={c.green} />
+            </View>
+          ) : (
+            <IconButton
+              icon={RefreshCw}
+              label="Refresh accounts"
+              on={refresh}
+            />
+          )}
+          <IconButton
+            icon={Bell}
+            label="Reminder settings"
+            on={go("Settings")}
+          />
+        </Row>
+      </View>
       {!goals.length ? (
         <Card>
-          <T color={c.green} bold>
-            01 / DAILY PRACTICE
-          </T>
-          <T size={28} bold>
+          <View style={{ alignSelf: "center" }}>
+            <Orbit percent={0} size={172} />
+          </View>
+          <T bold size={28}>
             What will you practise today?
           </T>
           <T color={c.dim}>
-            Choose your platforms and targets. Public accounts are checked while
-            the app is active. Other goals can be logged manually.
+            Choose a platform and set your first daily target. You can add more
+            at any time.
           </T>
           <Button label="Choose platforms" active on={go("Platforms")} />
           <Button label={"Set reminders · " + o.zone} on={go("Settings")} />
         </Card>
       ) : (
         <>
-          <Card>
-            <Row>
-              <Ring percent={Math.round((100 * done) / goals.length)} />
-              <View style={{ flex: 1, minWidth: 110, gap: 6 }}>
-                <T size={23} bold>
-                  {done} of {goals.length}
-                </T>
-                <T color={pending.length ? c.warn : c.green} bold>
-                  {pending.length
-                    ? pending.length + " remaining"
-                    : "All goals met!"}
-                </T>
-                <T color={c.dim}>
-                  {paused
-                    ? "Paused"
-                    : !pending.length
-                      ? "Reminders cleared"
-                      : !o.notify && !o.alarm && !o.float
-                        ? "Reminders off"
-                        : quiet(minute, o.quietStart, o.quietEnd)
-                          ? "Quiet hours"
-                          : plan.level >= 3 && o.alarm
-                            ? "Alarm stage"
-                            : plan.level >= 2 && o.float
-                              ? "Floating stage"
-                              : plan.level >= 1 && o.notify
-                                ? "Notification stage"
-                                : "Monitoring"}
-                </T>
-              </View>
-            </Row>
-            <Row>
-              <T color={c.dim}>
-                Reset in {fmt(Math.ceil((end - now) / 60000))}
-              </T>
-              {!paused &&
-                pending.length > 0 &&
-                o.minutes
-                  .filter(
-                    (start, i) =>
-                      start > minute &&
-                      [o.notify, o.float, o.alarm][i] &&
-                      !quiet(start, o.quietStart, o.quietEnd),
-                  )
-                  .slice(0, 1)
-                  .map((start) => (
-                    <T key={start} color={c.dim}>
-                      Next reminder in {fmt(start - minute)}
-                    </T>
-                  ))}
-            </Row>
-          </Card>
-          <Row>
-            <T bold color={c.green}>
-              {stats.current} day streak
-            </T>
-            <T color={c.dim}>Best {stats.best}</T>
-            <View style={{ flex: 1 }} />
-            <Button label="History" on={go("History")} />
-          </Row>
-        </>
-      )}
-      <Row>
-        <T size={20} bold>
-          Daily goals
-        </T>
-        <View style={{ flex: 1 }} />
-        <Button label="Manage +" on={go("Platforms")} />
-      </Row>
-      {goals.map((a) => {
-        const recent = m.events.filter(
-          (e) =>
-            e.handle === a.handle && e.platform === a.platform && e.at <= now,
-        );
-        const last = recent[0];
-        const profile = profileLink(a);
-        return (
-          <Card key={a.id}>
-            <Row>
-              <View
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 13,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: catalog[a.platform][2],
-                }}
-              >
-                <T color="#101317" bold>
-                  {a.name.slice(0, 2).toUpperCase()}
-                </T>
-              </View>
-              <View style={{ flex: 1 }}>
-                <T bold size={17}>
-                  {a.name}
-                </T>
-                <T color={c.dim} size={13}>
-                  {a.handle}
-                </T>
-              </View>
-              <T color={a.done ? c.green : a.error ? c.dim : c.warn} bold>
-                {a.count} / {a.target}
-              </T>
-            </Row>
-            <View
-              style={{ height: 5, borderRadius: 4, backgroundColor: c.line }}
+          <Animated.View style={motion}>
+            <Card
+              style={{
+                padding: 0,
+                gap: 0,
+                overflow: "hidden",
+                borderWidth: 1,
+                borderColor: c.line,
+                borderRadius: 26,
+              }}
             >
               <View
                 style={{
-                  borderRadius: 4,
-                  height: 5,
-                  width: (Math.min(100, (100 * a.count) / a.target) +
-                    "%") as any,
-                  backgroundColor: a.done ? c.green : c.warn,
+                  paddingHorizontal: 12,
+                  paddingVertical: 12,
+                  flexDirection: compact ? "column" : "row",
+                  alignItems: "center",
                 }}
-              />
-            </View>
-            <T color={a.done ? c.green : c.dim}>
-              {a.done ? "Completed" : a.error ? "Unknown" : "Pending"} ·{" "}
-              {a.manual
+              >
+                <View
+                  style={{
+                    flex: compact ? undefined : 7,
+                    paddingLeft: compact ? 0 : 8,
+                    paddingTop: compact ? 6 : 0,
+                    gap: 6,
+                    alignItems: compact ? "center" : "flex-start",
+                  }}
+                >
+                  <T color={c.dim} size={13} bold>
+                    {date}
+                  </T>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "baseline",
+                      gap: 7,
+                    }}
+                  >
+                    <T
+                      size={56}
+                      bold
+                      style={{ letterSpacing: -3, lineHeight: 65 }}
+                    >
+                      {done}
+                    </T>
+                    <T size={28} color={c.dim} style={{ letterSpacing: -1 }}>
+                      {" "}
+                      / {goals.length}
+                    </T>
+                  </View>
+                  <T bold size={17}>
+                    {pending.length ? "Goals complete" : "All goals met!"}
+                  </T>
+                  <Row>
+                    <Clock3 size={14} color={c.dim} />
+                    <T color={c.dim} size={13}>
+                      {fmt(Math.ceil((end - now) / 60000))} left
+                    </T>
+                  </Row>
+                </View>
+                <View
+                  style={{
+                    flex: compact ? undefined : 5,
+                    alignItems: "center",
+                  }}
+                >
+                  <Orbit
+                    size={compact ? 146 : ringSize}
+                    percent={Math.round((100 * done) / goals.length)}
+                  />
+                </View>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  borderTopWidth: 1,
+                  borderColor: c.line,
+                  marginHorizontal: 16,
+                  paddingVertical: 16,
+                }}
+              >
+                {(
+                  [
+                    {
+                      label: "Streak",
+                      value: stats.current + "d",
+                      icon: Flame,
+                    },
+                    { label: "Best", value: stats.best + "d", icon: Trophy },
+                    { label: "Reminders", value: status, icon: Bell },
+                  ] as const
+                ).map(({ label, value, icon: Icon }, i) => (
+                  <View
+                    key={label}
+                    style={{
+                      flex: 4,
+                      borderLeftWidth: i ? 1 : 0,
+                      borderColor: c.line,
+                    }}
+                  >
+                    <Tap
+                      label={label + " " + value}
+                      on={go(i === 2 ? "Settings" : "History")}
+                      style={{ alignItems: "center", gap: 4 }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                        }}
+                      >
+                        <Icon size={16} color={c.green} />
+                        <T bold size={compact ? 13 : 15} lines={1}>
+                          {value}
+                        </T>
+                      </View>
+                      <T color={c.dim} size={12}>
+                        {label}
+                      </T>
+                    </Tap>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </Animated.View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <T size={22} bold>
+              Daily goals
+            </T>
+            <Tap
+              label="Manage platforms"
+              on={go("Platforms")}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <Plus color={c.green} size={16} />
+              <T bold color={c.green} size={14}>
+                Manage
+              </T>
+            </Tap>
+          </View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              marginTop: -13,
+              gap: 6,
+            }}
+          >
+            {["All", "Pending", "Done"].map((x, i) => (
+              <Tap
+                key={x}
+                selected={x === filter}
+                label={x + " goals"}
+                on={() => {
+                  select(x);
+                  expand(null);
+                }}
+                style={{
+                  minHeight: 40,
+                  paddingHorizontal: 13,
+                  alignItems: "center",
+                  borderRadius: 20,
+                  backgroundColor: x === filter ? c.green : c.card,
+                }}
+              >
+                <T
+                  bold
+                  size={13}
+                  color={x === filter ? (c.light ? "#fff" : "#072419") : c.dim}
+                >
+                  {x} {[goals.length, pending.length, done][i]}
+                </T>
+              </Tap>
+            ))}
+          </View>
+          <View
+            style={{
+              borderRadius: 22,
+              backgroundColor: c.card,
+              paddingHorizontal: 14,
+            }}
+          >
+            {show.length === 0 && (
+              <View style={{ padding: 22, alignItems: "center" }}>
+                <T color={c.dim}>
+                  {filter === "Pending"
+                    ? "All goals met!"
+                    : "No completed goals yet."}
+                </T>
+              </View>
+            )}
+            {show.map((a, i) => {
+              const recent = m.events.filter(
+                (e) =>
+                  e.handle === a.handle &&
+                  e.platform === a.platform &&
+                  e.at <= now,
+              );
+              const last = recent[0],
+                profile = profileLink(a),
+                expanded = open === a.id;
+              const source = a.manual
                 ? "Manual entry"
                 : a.rule === "manual"
-                  ? "Manual verification"
+                  ? "Manual"
                   : a.rule === "LeetHub"
-                    ? "LeetHub via GitHub"
+                    ? "LeetHub"
                     : a.publicOnly
-                      ? "Public test count"
-                      : a.rule}
-              {m.busy.includes(a.id)
-                ? " · Syncing…"
-                : a.error
-                  ? " · " + a.error
-                  : ""}
-            </T>
-            {a.rule === "manual" ? (
-              <T size={13} color={c.dim}>
-                Open your profile to check activity, then log each practice
-                session here.
-              </T>
-            ) : (
-              <>
-                {a.publicOnly && a.profileStats && (
-                  <T size={13} color={c.dim}>
-                    {a.profileStats.tests} lifetime tests ·{" "}
-                    {a.wpm || a.accuracy || a.seconds
-                      ? "Add your ApeKey to verify thresholds."
-                      : "Tracking increases since the first check today. Earlier tests require an ApeKey or manual entry."}
-                  </T>
-                )}
-                {a.rule === "LeetHub" && (
-                  <T size={13} color={c.dim}>
-                    Using solution commit time from {a.repository}. Unsynced
-                    solves may be missing.
-                  </T>
-                )}
-                {last && (
-                  <T size={14} bold>
-                    {last.title} · {stamp(last.at)}
-                  </T>
-                )}
-                <T size={13} color={c.dim}>
-                  Today {a.count} · {recent.length} saved activities · Last sync{" "}
-                  {stamp(a.checked)}
-                </T>
-              </>
-            )}
-            <Row>
-              <Button
-                label="Practise ↗"
-                active={!a.done}
-                on={() =>
-                  Linking.openURL(a.url).catch(() =>
-                    Alert.alert("Cannot open website"),
-                  )
-                }
-              />
-              {a.rule !== "manual" && (
-                <Button label="Refresh" on={() => m.refresh(a.id)} />
-              )}
-              {profile !== a.url && (
-                <Button
-                  label="Profile ↗"
-                  on={() =>
-                    Linking.openURL(profile).catch(() =>
-                      Alert.alert("Cannot open profile"),
-                    )
-                  }
-                />
-              )}
-              {recent.length > 0 && (
-                <Button
-                  label="Activity"
-                  on={() =>
-                    Alert.alert(
-                      a.name + " · Recent activity",
-                      recent
-                        .slice(0, 8)
-                        .map((e) => {
-                          const t = clock(e.at, o.zone);
-                          return (
-                            t.day +
-                            " " +
-                            t.time +
-                            "  ·  " +
-                            e.title +
-                            " (" +
-                            (e.source === "manual"
-                              ? "manual"
-                              : e.type === "submission"
-                                ? e.accepted
-                                  ? "accepted"
-                                  : "attempt"
-                                : e.type) +
-                            ")"
-                          );
-                        })
-                        .join("\n\n"),
-                    )
-                  }
-                />
-              )}
-              {!a.done &&
-                (a.rule === "manual" ||
-                  a.error ||
-                  a.publicOnly ||
-                  a.rule === "LeetHub") && (
-                  <Button
-                    label="Log +1"
-                    on={() =>
-                      Alert.alert("Log one manual activity?", a.name, [
-                        { text: "Cancel" },
-                        { text: "Log", onPress: () => m.record(a) },
-                      ])
-                    }
-                  />
-                )}
-            </Row>
-          </Card>
-        );
-      })}
-    </Page>
+                      ? "Public count"
+                      : "Auto";
+              const busy = m.busy.includes(a.id);
+              const subtitle = busy
+                ? "Syncing…"
+                : (a.error ?? (a.done ? "Completed" : source));
+              return (
+                <Reveal
+                  key={a.id}
+                  index={i + 1}
+                  style={{ borderTopWidth: i ? 1 : 0, borderColor: c.line }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <View style={{ flex: 1 }}>
+                      <Tap
+                        label={
+                          a.name +
+                          ", " +
+                          a.count +
+                          " of " +
+                          a.target +
+                          ", " +
+                          subtitle +
+                          ", details"
+                        }
+                        expanded={expanded}
+                        on={() => expand(expanded ? null : a.id)}
+                        style={{ paddingVertical: 15 }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 12,
+                          }}
+                        >
+                          <Mark id={a.platform} done={a.done} />
+                          <View style={{ flex: 1, gap: 4 }}>
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                gap: 5,
+                                alignItems: "center",
+                              }}
+                            >
+                              <T
+                                bold
+                                size={16}
+                                lines={1}
+                                style={{ flexShrink: 1 }}
+                              >
+                                {a.name}
+                              </T>
+                              {expanded ? (
+                                <ChevronUp size={14} color={c.dim} />
+                              ) : (
+                                <ChevronDown size={14} color={c.dim} />
+                              )}
+                            </View>
+                            <T
+                              size={12}
+                              color={a.done ? c.green : c.dim}
+                              lines={1}
+                            >
+                              {a.handle} · {subtitle}
+                            </T>
+                          </View>
+                          {a.done ? (
+                            <CircleCheck size={21} color={c.green} />
+                          ) : (
+                            <T bold size={14}>
+                              {a.count}
+                              <T size={14} color={c.dim}>
+                                {" "}
+                                / {a.target}
+                              </T>
+                            </T>
+                          )}
+                        </View>
+                      </Tap>
+                    </View>
+                    <Tap
+                      label={"Practise on " + a.name}
+                      on={() =>
+                        Linking.openURL(a.url).catch(() =>
+                          Alert.alert("Cannot open website"),
+                        )
+                      }
+                      style={{
+                        width: 44,
+                        alignItems: "center",
+                        marginRight: -5,
+                      }}
+                    >
+                      <ArrowUpRight color={c.green} size={19} />
+                    </Tap>
+                  </View>
+                  {expanded && (
+                    <Reveal style={{ gap: 12, paddingBottom: 18 }}>
+                      <View
+                        style={{
+                          height: 4,
+                          backgroundColor: c.line,
+                          borderRadius: 3,
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: 4,
+                            borderRadius: 3,
+                            backgroundColor: c.green,
+                            width: `${Math.min(100, (100 * a.count) / a.target)}%`,
+                          }}
+                        />
+                      </View>
+                      <T bold size={14} color={a.done ? c.green : c.fg}>
+                        {a.done ? "Completed" : a.error ? "Unknown" : "Pending"}{" "}
+                        · {a.manual ? "Manual entry" : a.rule}
+                      </T>
+                      {a.rule === "manual" ? (
+                        <T size={13} color={c.dim}>
+                          Open your profile to check activity, then log each
+                          practice session here.
+                        </T>
+                      ) : (
+                        <>
+                          {a.publicOnly && a.profileStats && (
+                            <T size={13} color={c.dim}>
+                              {a.profileStats.tests} lifetime tests ·{" "}
+                              {a.wpm || a.accuracy || a.seconds
+                                ? "Add your ApeKey to verify thresholds."
+                                : "Tracking increases since the first check today. Earlier tests require an ApeKey or manual entry."}
+                            </T>
+                          )}
+                          {a.rule === "LeetHub" && (
+                            <T size={13} color={c.dim}>
+                              Using solution commit time from {a.repository}.
+                              Unsynced solves may be missing.
+                            </T>
+                          )}
+                          {last && (
+                            <T size={14} bold>
+                              {last.title} · {stamp(last.at)}
+                            </T>
+                          )}
+                          <T size={13} color={c.dim}>
+                            Today {a.count} · {recent.length} saved activities ·
+                            Last sync {stamp(a.checked)}
+                          </T>
+                        </>
+                      )}
+                      <Row>
+                        <Button
+                          label="Practise ↗"
+                          active={!a.done}
+                          on={() =>
+                            Linking.openURL(a.url).catch(() =>
+                              Alert.alert("Cannot open website"),
+                            )
+                          }
+                        />
+                        {a.rule !== "manual" && (
+                          <Button label="Refresh" on={() => m.refresh(a.id)} />
+                        )}
+                        {profile !== a.url && (
+                          <Button
+                            label="Profile ↗"
+                            on={() =>
+                              Linking.openURL(profile).catch(() =>
+                                Alert.alert("Cannot open profile"),
+                              )
+                            }
+                          />
+                        )}
+                        {recent.length > 0 && (
+                          <Button
+                            label="Activity"
+                            on={() =>
+                              Alert.alert(
+                                a.name + " · Recent activity",
+                                recent
+                                  .slice(0, 8)
+                                  .map((e) => {
+                                    const t = clock(e.at, o.zone);
+                                    return (
+                                      t.day +
+                                      " " +
+                                      t.time +
+                                      "  ·  " +
+                                      e.title +
+                                      " (" +
+                                      (e.source === "manual"
+                                        ? "manual"
+                                        : e.type === "submission"
+                                          ? e.accepted
+                                            ? "accepted"
+                                            : "attempt"
+                                          : e.type) +
+                                      ")"
+                                    );
+                                  })
+                                  .join("\n\n"),
+                              )
+                            }
+                          />
+                        )}
+                        {!a.done &&
+                          (a.rule === "manual" ||
+                            a.error ||
+                            a.publicOnly ||
+                            a.rule === "LeetHub") && (
+                            <Button
+                              label="Log +1"
+                              on={() =>
+                                Alert.alert(
+                                  "Log one manual activity?",
+                                  a.name,
+                                  [
+                                    { text: "Cancel" },
+                                    { text: "Log", onPress: () => m.record(a) },
+                                  ],
+                                )
+                              }
+                            />
+                          )}
+                      </Row>
+                    </Reveal>
+                  )}
+                </Reveal>
+              );
+            })}
+          </View>
+          <T color={c.dim} size={12} style={{ textAlign: "center" }}>
+            {time} · {o.zone}
+            {next && !paused && pending.length
+              ? " · Next reminder in " + fmt(next - minute)
+              : ""}
+          </T>
+        </>
+      )}
+    </Animated.ScrollView>
   );
 }
 function History() {
@@ -559,7 +896,7 @@ function History() {
                 <View
                   style={{
                     width: `${pct}%`,
-                    backgroundColor: catalog[a.platform][2],
+                    backgroundColor: c.green,
                     height: 6,
                     borderRadius: 3,
                   }}
@@ -599,29 +936,50 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-          <StatusBar
-            barStyle={c.bg === "#f2f5f4" ? "dark-content" : "light-content"}
-          />
+          <StatusBar barStyle={c.light ? "dark-content" : "light-content"} />
           <QueryClientProvider client={query}>
             <Monitor />
             <NavigationContainer>
-              <Stack.Navigator
-                screenOptions={{
-                  headerStyle: { backgroundColor: c.bg },
-                  headerTintColor: c.fg,
-                  headerShadowVisible: false,
-                  headerTitle: "",
-                }}
+              <Tabs.Navigator
+                screenOptions={({ route }) => ({
+                  headerShown: false,
+                  tabBarHideOnKeyboard: true,
+                  tabBarStyle: {
+                    backgroundColor: c.bg,
+                    borderTopColor: c.line,
+                    height: 68,
+                    paddingTop: 8,
+                    paddingBottom: 8,
+                    elevation: 0,
+                  },
+                  tabBarActiveTintColor: c.green,
+                  tabBarInactiveTintColor: c.dim,
+                  tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+                  tabBarIcon: ({ color, focused }) => {
+                    const Icon = (
+                      {
+                        Today: LayoutDashboard,
+                        Platforms: Layers3,
+                        History: ChartNoAxesCombined,
+                        Settings: Settings2,
+                      } as Record<string, typeof Settings2>
+                    )[route.name];
+                    return (
+                      <Icon
+                        size={22}
+                        color={color}
+                        strokeWidth={focused ? 2.35 : 1.7}
+                      />
+                    );
+                  },
+                })}
+                safeAreaInsets={{ bottom: 0 }}
               >
-                <Stack.Screen
-                  name="Today"
-                  component={Today}
-                  options={{ headerShown: false }}
-                />
-                <Stack.Screen name="Platforms" component={Platforms} />
-                <Stack.Screen name="Settings" component={Settings} />
-                <Stack.Screen name="History" component={History} />
-              </Stack.Navigator>
+                <Tabs.Screen name="Today" component={Today} />
+                <Tabs.Screen name="Platforms" component={Platforms} />
+                <Tabs.Screen name="History" component={History} />
+                <Tabs.Screen name="Settings" component={Settings} />
+              </Tabs.Navigator>
             </NavigationContainer>
           </QueryClientProvider>
         </SafeAreaView>

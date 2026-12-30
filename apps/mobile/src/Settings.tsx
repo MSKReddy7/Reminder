@@ -1,3 +1,10 @@
+import {
+  Clock3,
+  CalendarDays,
+  PanelsTopLeft,
+  Palette,
+  Database,
+} from "lucide-react-native";
 import Cloud from "./Cloud";
 import { restore } from "./store";
 import { getDocumentAsync } from "expo-document-picker";
@@ -39,7 +46,7 @@ import { shareAsync } from "expo-sharing";
 import { clock } from "../../../packages/reminder-engine";
 import { useModel, erase, backup, type Options } from "./store";
 import { test, permission, native } from "./native";
-import { T, Page, Row, Card, Button, Field, useColors } from "./ui";
+import { T, Page, Row, Section, Button, Field, useColors } from "./ui";
 const human = (m: number) =>
   [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, "0")).join(":");
 async function share(csv: boolean) {
@@ -122,10 +129,11 @@ export default function Settings() {
       <T bold size={30}>
         Settings
       </T>
-      <Card>
-        <T bold size={19}>
-          Daily schedule
-        </T>
+      <Section
+        title="Daily schedule"
+        icon={Clock3}
+        subtitle="Time zone, alerts and quiet hours"
+      >
         <Field label="Time zone" value={zone} set={tz} />
         {(["notify", "float", "alarm"] as const).map((k, i) => (
           <View key={k}>
@@ -142,6 +150,7 @@ export default function Settings() {
                 </T>
               </View>
               <Switch
+                trackColor={{ true: c.green, false: c.line }}
                 value={o[k]}
                 onValueChange={async (v) => {
                   if (v && !(await permission()))
@@ -206,9 +215,12 @@ export default function Settings() {
             </>
           )}
         </Row>
-      </Card>
-      <Card>
-        <T bold>Rest days</T>
+      </Section>
+      <Section
+        title="Rest days"
+        icon={CalendarDays}
+        subtitle="Weekly breaks and pauses"
+      >
         <Row>
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, n) => (
             <Button
@@ -238,10 +250,13 @@ export default function Settings() {
             }
           />
         </Row>
-      </Card>
+      </Section>
       {Platform.OS === "android" && (
-        <Card>
-          <T bold>Floating reminder</T>
+        <Section
+          title="Floating reminder"
+          icon={PanelsTopLeft}
+          subtitle="Overlay permissions and position"
+        >
           <Row>
             {["Auto", "Left", "Center", "Right"].map((x) => (
               <Button
@@ -282,15 +297,15 @@ export default function Settings() {
           <Row>
             <T>Vibrate</T>
             <Switch
+              trackColor={{ true: c.green, false: c.line }}
               value={o.vibrate}
               onValueChange={(vibrate) => save({ vibrate })}
             />
             <Button label="Alarm sound" on={() => native.settings("sound")} />
           </Row>
-        </Card>
+        </Section>
       )}
-      <Card>
-        <T bold>Appearance</T>
+      <Section title="Appearance" icon={Palette} subtitle="Choose your theme">
         <Row>
           {["AMOLED", "Dark", "Light", "System"].map((theme) => (
             <Button
@@ -301,10 +316,13 @@ export default function Settings() {
             />
           ))}
         </Row>
-      </Card>
+      </Section>
       <Cloud />
-      <Card>
-        <T bold>Local data</T>
+      <Section
+        title="Local data"
+        icon={Database}
+        subtitle="Export, import or reset"
+      >
         <T color={c.dim}>
           Exports contain personal practice history. API keys stay on this
           device.
@@ -333,7 +351,7 @@ export default function Settings() {
             }
           />
         </Row>
-      </Card>
+      </Section>
     </Page>
   );
 }

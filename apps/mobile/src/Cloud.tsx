@@ -1,7 +1,8 @@
+import { Cloud as CloudIcon } from "lucide-react-native";
 import { push } from "./background";
 import React, { useState } from "react";
 import { Alert } from "react-native";
-import { Card, T, Row, Field, Button, useColors } from "./ui";
+import { Section, T, Row, Field, Button, useColors } from "./ui";
 import { connect, sync, disconnect, cloud, request } from "./store";
 export default function Cloud() {
   const [url, set] = useState(""),
@@ -23,8 +24,11 @@ export default function Cloud() {
     }
   }
   return (
-    <Card>
-      <T bold>Optional server verification</T>
+    <Section
+      title="Server verification"
+      icon={CloudIcon}
+      subtitle="Optional connection settings"
+    >
       <T color={c.dim}>
         Shares public GitHub, Codeforces and Codewars goals and your schedule
         with your server. Pull merges evidence and adds new public accounts.
@@ -91,6 +95,6 @@ export default function Cloud() {
           </Row>
         </>
       )}
-    </Card>
+    </Section>
   );
 }

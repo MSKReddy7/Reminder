@@ -2,7 +2,7 @@
   "expo": {
     "name": "The Remainder",
     "slug": "the-remainder",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "scheme": "remainder",
     "userInterfaceStyle": "automatic",
     "android": {

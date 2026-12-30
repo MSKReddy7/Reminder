@@ -1,5 +1,8 @@
+import { Pencil, Plus, ChevronLeft } from "lucide-react-native";
+import { Mark } from "./Marks";
+import { Tap, IconButton, Caption } from "./ui";
 import React, { useState } from "react";
-import { Alert, View } from "react-native";
+import { Alert, View, Switch } from "react-native";
 import * as Secure from "expo-secure-store";
 import { catalog, adapter, rules } from "../../../packages/platform-adapters";
 import { useModel, query } from "./store";
@@ -129,10 +132,19 @@ export default function Platforms({ navigation }: any) {
     }
   }
   return (
-    <Page>
-      <T size={30} bold>
-        {p ? catalog[p][0] : "Platforms"}
-      </T>
+    <Page key={p || "list"}>
+      <Row>
+        {!!p && (
+          <IconButton
+            label="Back to platforms"
+            icon={ChevronLeft}
+            on={() => choose("")}
+          />
+        )}
+        <T size={30} bold>
+          {p ? catalog[p][0] : "Platforms"}
+        </T>
+      </Row>
       {p ? (
         <Card>
           <T color={c.dim}>
@@ -202,71 +214,122 @@ export default function Platforms({ navigation }: any) {
             )}
             <Button label="Cancel" on={() => choose("")} />
           </Row>
+          {id && (
+            <Button
+              danger
+              label="Remove account"
+              on={() =>
+                Alert.alert(
+                  "Remove account and its local submissions?",
+                  "Daily summaries are retained.",
+                  [
+                    { text: "Cancel" },
+                    {
+                      text: "Remove",
+                      style: "destructive",
+                      onPress: () => {
+                        m.remove(id);
+                        choose("");
+                      },
+                    },
+                  ],
+                )
+              }
+            />
+          )}
         </Card>
       ) : (
         <>
-          {m.accounts.map((a) => (
-            <Card key={a.id}>
-              <T bold>
-                {a.name} · {a.handle}
-              </T>
-              <Row>
-                <Button label="Edit" on={() => choose(a.platform, a.id)} />
-                <Button
-                  label={a.enabled ? "Disable" : "Enable"}
-                  on={() =>
-                    m.save({
-                      accounts: m.accounts.map((x) =>
-                        x === a ? { ...x, enabled: !x.enabled } : x,
-                      ),
-                    })
-                  }
-                />
-                <Button
-                  danger
-                  label="Remove"
-                  on={() =>
-                    Alert.alert(
-                      "Remove account and its local submissions?",
-                      "Daily summaries are retained.",
-                      [
-                        { text: "Cancel" },
-                        { text: "Remove", onPress: () => m.remove(a.id) },
-                      ],
-                    )
-                  }
-                />
-              </Row>
-            </Card>
-          ))}
-          <T color={c.dim}>Add an account</T>
-          {Object.entries(catalog).map(([platform, [label, , color]]) => (
-            <View
-              key={platform}
-              style={{
-                borderLeftWidth: 4,
-                borderColor: color,
-                paddingLeft: 12,
-              }}
-            >
-              <Button
-                label={
-                  label +
-                  "   ·   " +
-                  (platform === "leetcode"
-                    ? "LeetHub or manual"
-                    : platform === "monkeytype"
-                      ? "Public profile or ApeKey"
-                      : rules(platform)[0] === "manual"
-                        ? "Manual"
-                        : adapter(platform).auth === "public"
-                          ? "Public API"
-                          : "ApeKey")
-                }
+          {!!m.accounts.length && (
+            <>
+              <Caption>My accounts · {m.accounts.length}</Caption>
+              <Card style={{ gap: 0, paddingVertical: 3 }}>
+                {m.accounts.map((a, i) => (
+                  <View
+                    key={a.id}
+                    style={{
+                      flexDirection: "row",
+                      gap: 6,
+                      alignItems: "center",
+                      borderTopWidth: i ? 1 : 0,
+                      borderColor: c.line,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Tap
+                        label={"Edit " + a.name}
+                        on={() => choose(a.platform, a.id)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                          paddingVertical: 13,
+                        }}
+                      >
+                        <Mark id={a.platform} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <T bold lines={1}>
+                            {a.name}
+                          </T>
+                          <T size={13} lines={1} color={c.dim}>
+                            {a.handle}
+                          </T>
+                        </View>
+                        <Pencil size={16} color={c.dim} />
+                      </Tap>
+                    </View>
+                    <Switch
+                      accessibilityLabel={"Track " + a.name}
+                      trackColor={{ true: c.green, false: c.line }}
+                      value={a.enabled}
+                      onValueChange={(enabled) =>
+                        m.save({
+                          accounts: m.accounts.map((x) =>
+                            x === a ? { ...x, enabled } : x,
+                          ),
+                        })
+                      }
+                    />
+                  </View>
+                ))}
+              </Card>
+            </>
+          )}
+          <Caption>Add an account</Caption>
+          <Card style={{ gap: 0, paddingVertical: 3 }}>
+            {Object.entries(catalog).map(([platform, [label]], i) => (
+              <Tap
+                key={platform}
+                label={"Add " + label}
                 on={() => choose(platform)}
-              />
-            </View>
-          ))}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  paddingVertical: 13,
+                  borderTopWidth: i ? 1 : 0,
+                  borderColor: c.line,
+                }}
+              >
+                <Mark id={platform} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T bold>{label}</T>
+                  <T color={c.dim} size={13}>
+                    {platform === "leetcode"
+                      ? "LeetHub or manual"
+                      : platform === "monkeytype"
+                        ? "Public profile or ApeKey"
+                        : rules(platform)[0] === "manual"
+                          ? "Manual"
+                          : adapter(platform).auth === "public"
+                            ? "Public API"
+                            : "ApeKey"}
+                  </T>
+                </View>
+                <Plus size={20} color={c.green} />
+              </Tap>
+            ))}
+          </Card>
         </>
       )}
     </Page>
