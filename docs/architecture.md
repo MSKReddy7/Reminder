@@ -36,3 +36,7 @@ iOS schedules ordinary local notifications for remaining stages of the current d
 Revoke special access from system settings. Disable push before disconnecting or delete the server account to invalidate all its tokens. Do not input platform passwords. For a shared device consider lock-screen notification privacy and hiding the overlay. Battery restrictions, Doze, Focus and DND remain in effect.
 
 Run `npx tsx examples/activity.ts leetcode USERNAME` for a direct check using the same adapters as the app. For public heatmaps use `codechef` or `tuf` followed by a username. No credentials or account handles belong in source control. In the mobile app, use Platforms to store your own Monkeytype ApeKey in SecureStore. The example reads MONKEYTYPE_APEKEY from the process environment.
+
+### Test reminders with the app closed
+
+In Settings, expand Daily schedule and choose **Test with app closed**. Keep the screen unlocked for the overlay. This closes the activity and removes its task. The private receiver uses a separate exact alarm and test state. Two synthetic reminders run 30 seconds after starting and five minutes after that. Each shows the floating pill and posts to the normal alarm channel for up to ten seconds. The test never changes selected goals, snooze, or the normal daily timer. Use Cancel test in Settings or the first notification to end the test early. On normal days the floating and alarm stages run separately. Android can defer alarms during idle. The test does not simulate a system force-stop.

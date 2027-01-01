@@ -15,6 +15,7 @@ internal object Pill {
     private var root: LinearLayout? = null
     private var manager: WindowManager? = null
 
+    fun hideTest() { if(root?.tag == "delivery-test") hide() }
     fun hide() {
         handler.removeCallbacks(expire)
         root?.let { runCatching { manager?.removeViewImmediate(it) } }
@@ -51,12 +52,14 @@ internal object Pill {
             }
         val light = data.getString("theme")=="Light"
         val percent = (goals.size-left.size)*100/goals.size
+        val test = data.optString("testLabel")
         val box = LinearLayout(c).apply {
+            if(test.isNotEmpty()) tag="delivery-test"
             orientation=if(expanded) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER
             background=GradientDrawable().apply { cornerRadius=dp(26).toFloat(); setColor(if(light) Color.WHITE else Color.rgb(12,16,18)) }
             setPadding(dp(10),dp(6),dp(10),dp(6))
-            setOnClickListener { show(c,data,goals,left,!expanded) }
+            setOnClickListener { if(test.isNotEmpty()) hide() else show(c,data,goals,left,!expanded) }
         }
         fun label(text:String, tap:(()->Unit)?=null) {
             box.addView(TextView(c).apply {
@@ -76,9 +79,9 @@ internal object Pill {
             }
         }
         box.addView(ring,dp(26),dp(26))
-        label(if(expanded) "The Remainder · $percent%" else "  ${left.size} left · $percent%")
+        label(if(test.isNotEmpty()) "  $test" else if(expanded) "The Remainder · $percent%" else "  ${left.size} left · $percent%")
         fun dismiss() {
-            state(c).edit().putLong("hidden",System.currentTimeMillis()+Policy.interval).apply()
+            if(test.isEmpty()) state(c).edit().putLong("hidden",System.currentTimeMillis()+Policy.interval).apply()
             hide()
         }
         if(!expanded) label("    ×  ") { dismiss() }
@@ -94,6 +97,9 @@ internal object Pill {
         runCatching {
             wm.addView(box,params)
             root=box
+            if(test.isNotEmpty()) box.post {
+                android.util.Log.i("ReminderTest","$test overlayAttached=${box.isAttachedToWindow}")
+            }
             handler.postDelayed(expire,if(expanded) 45000L else 15000L)
             box.scaleX=.85f;box.scaleY=.85f
             box.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator()).start()

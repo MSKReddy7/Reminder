@@ -139,6 +139,39 @@ export default function Settings() {
           every 5 minutes from the first start time until midnight. Android can
           delay background checks. Alerts stop when all goals are complete.
         </T>
+        {Platform.OS === "android" && (
+          <Row>
+            <Button
+              label="Test with app closed"
+              on={() =>
+                Alert.alert(
+                  "Test reminders with the app closed?",
+                  "The app will close. Keep your phone unlocked. A test pill and alarm will appear in 30 seconds and again 5 minutes later. Your goals and schedule stay unchanged.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Start test",
+                      onPress: () =>
+                        native
+                          .deliveryTest(true)
+                          .catch((e: Error) =>
+                            Alert.alert("Test unavailable", e.message),
+                          ),
+                    },
+                  ],
+                )
+              }
+            />
+            <Button
+              label="Cancel test"
+              on={() =>
+                native
+                  .deliveryTest(false)
+                  .then(() => Alert.alert("Test cancelled"))
+              }
+            />
+          </Row>
+        )}
         <Field label="Time zone" value={zone} set={tz} />
         {(["notify", "float", "alarm"] as const).map((k, i) => (
           <View key={k}>

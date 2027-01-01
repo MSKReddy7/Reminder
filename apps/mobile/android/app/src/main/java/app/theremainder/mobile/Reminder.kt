@@ -25,6 +25,27 @@ class ReminderPackage : ReactPackage {
 class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     override fun getName() = "Remainder"
 
+    @ReactMethod fun deliveryTest(start: Boolean, promise: Promise) {
+        Handler(Looper.getMainLooper()).post {
+            val c = ctx.applicationContext
+            cancelTest(c)
+            if(!start) {
+                promise.resolve(null)
+                return@post
+            }
+            val activity = ctx.currentActivity
+            runCatching {
+                check(activity != null && state(c).contains("snapshot")) { "Open the dashboard first." }
+                check(exact(c) && Settings.canDrawOverlays(c) && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) { "Allow notifications, overlays and alarms first." }
+                planTest(c,System.currentTimeMillis()+30000,1)
+                activity.finishAndRemoveTask()
+                promise.resolve(null)
+            }.onFailure {
+                cancelTest(c)
+                promise.reject("TEST_FAILED",it.message,it)
+            }
+        }
+    }
     @ReactMethod fun preview(alarm: Boolean) {
         Handler(Looper.getMainLooper()).post {
             val c = ctx.applicationContext
@@ -87,6 +108,10 @@ class ReminderWork(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        when(intent.action) {
+            CHECK -> { deliverTest(context.applicationContext); return }
+            CANCEL_CHECK -> { cancelTest(context.applicationContext); return }
+        }
         val prefs = state(context)
         val day = JSONObject(prefs.getString("snapshot","{}")!!).optString("day")
         val action = intent.action.orEmpty()
@@ -275,4 +300,46 @@ private fun alarmChannel(c: Context, o: JSONObject): String {
         })
     }
     return channel
+}
+// A finite, independent test. Never change the user's completion, snooze, or daily timer.
+private const val CHECK = "remainder.delivery.test"
+private const val CANCEL_CHECK = "remainder.delivery.cancel"
+private const val TEST_ID = 95
+private fun testPrefs(c: Context) = c.getSharedPreferences("delivery-test",Context.MODE_PRIVATE)
+private fun cancelTest(c: Context) {
+    c.getSystemService(AlarmManager::class.java).cancel(action(c,CHECK))
+    c.getSystemService(NotificationManager::class.java).cancel(TEST_ID)
+    testPrefs(c).edit().clear().apply()
+    Pill.hideTest()
+}
+private fun planTest(c: Context, time: Long, round: Int) {
+    testPrefs(c).edit().putLong("due",time).putInt("round",round).apply()
+    c.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
+        AlarmManager.RTC_WAKEUP,time,action(c,CHECK))
+}
+private fun deliverTest(c: Context) {
+    val prefs = testPrefs(c)
+    val due = prefs.getLong("due",0L)
+    val round = prefs.getInt("round",0)
+    val now = System.currentTimeMillis()
+    if(round !in 1..2 || now<due-1000) return
+    prefs.edit().clear().apply()
+    if(now-due>60000L || !exact(c)) return
+    val settings = JSONObject(state(c).getString("snapshot",null) ?: return)
+    val nm = c.getSystemService(NotificationManager::class.java)
+    if(!nm.areNotificationsEnabled()) return
+    val again = round==1 && runCatching {
+        planTest(c, due+Policy.interval,2)
+    }.isSuccess
+    val sample = listOf(JSONObject().put("done",false).put("name","Reminder test").put("url","remainder://today"))
+    settings.put("testLabel","Test $round/2")
+    if(Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT>=26) Pill.show(c,settings,sample,sample)
+    val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings))
+        .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentTitle("Reminder test $round of 2").setSmallIcon(R.drawable.ic_reminder)
+        .setContentText(if(again) "Next test in 5 minutes" else "Test finished")
+        .setTimeoutAfter(10000L).setAutoCancel(true)
+        .addAction(0,if(again) "Cancel test" else "Dismiss",action(c,CANCEL_CHECK))
+    nm.notify(TEST_ID,alarm.build())
+    android.util.Log.i("ReminderTest","round=$round due=$due fired=$now notification=$TEST_ID next=$again")
 }
