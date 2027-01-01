@@ -48,7 +48,7 @@ import { shareAsync } from "expo-sharing";
 import { useFloatingDock } from "./useFloatingDock";
 import { clock, midnight } from "../../../packages/reminder-engine";
 import { useModel, erase, backup, type Options } from "./store";
-import { test, permission, native } from "./native";
+import { permission } from "./native";
 import { T, Page, Row, Section, Button, Field, useColors } from "./ui";
 const human = (m: number) =>
   [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, "0")).join(":");
@@ -198,48 +198,15 @@ export default function Settings() {
       <Section
         title="Daily schedule"
         icon={Clock3}
-        subtitle={"All-day checks · Every minute"}
+        subtitle={"Unfinished goals · Every minute"}
       >
         <T color={c.dim}>
-          Enabled accounts are checked one at a time each minute, even after
-          completion. Android and site limits can delay checks. Clear the first
+          Unfinished goals are checked one at a time each minute. Completed
+          goals rest until the date changes in either direction. Android and site limits can delay checks. Clear the first
           notification anytime. Evening reminders repeat every 30 minutes. Tap
           outside the dock to collapse it. Alerts stop when all goals are
           complete.
         </T>
-        {Platform.OS === "android" && (
-          <Row>
-            <Button
-              label="Test with app closed"
-              on={() =>
-                Alert.alert(
-                  "Test reminders with the app closed?",
-                  "The app will close. Keep your phone unlocked. A test pill and alarm will appear in 30 seconds and again 5 minutes later. Your goals and schedule stay unchanged.",
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Start test",
-                      onPress: () =>
-                        native
-                          .deliveryTest(true)
-                          .catch((e: Error) =>
-                            Alert.alert("Test unavailable", e.message),
-                          ),
-                    },
-                  ],
-                )
-              }
-            />
-            <Button
-              label="Cancel test"
-              on={() =>
-                native
-                  .deliveryTest(false)
-                  .then(() => Alert.alert("Test cancelled"))
-              }
-            />
-          </Row>
-        )}
         <Field label="Time zone" value={zone} set={tz} />
         {(["notify", "float", "alarm"] as const).map((k, i) => (
           <View key={k}>
@@ -298,31 +265,6 @@ export default function Settings() {
           alarm notification. Locked screens use notifications. Sound and
           vibration follow the system channel.
         </T>
-        <Row>
-          <Button
-            label="Test reminder"
-            on={() => test().catch((e) => Alert.alert(String(e)))}
-          />
-          {Platform.OS === "android" && (
-            <>
-              <Button label="Preview card" on={() => native.preview(false)} />
-              <Button
-                label="Test alarm"
-                on={async () => {
-                  if (await permission()) native.preview(true);
-                }}
-              />
-              <Button
-                label="Diagnostics"
-                on={() =>
-                  native
-                    .diagnostics()
-                    .then((s: string) => Alert.alert("Device", s))
-                }
-              />
-            </>
-          )}
-        </Row>
       </Section>
       <Section
         title="Rest days"

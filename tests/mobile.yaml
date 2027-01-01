@@ -1,6 +1,9 @@
 appId: app.theremainder.mobile
 ---
 - launchApp
+- tapOn:
+    text: "Set up later"
+    optional: true
 - tapOn: "Choose platforms"
 - tapOn: "LeetCode.*"
 - tapOn: "Save goal"

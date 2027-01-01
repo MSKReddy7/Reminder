@@ -1,15 +1,19 @@
+import { dailyProgress } from "./dailyProgress";
 import { canSync } from "../../../packages/platform-adapters/profiles";
 import * as Background from "expo-background-task";
 import { AppRegistry, Platform } from "react-native";
 import * as Tasks from "expo-task-manager";
 import * as N from "expo-notifications";
-import { useModel, resting, request, sync, cloud } from "./store";
 import {
-  checkSlot,
-  clock,
-  progress,
-  midnight,
-} from "../../../packages/reminder-engine";
+  useModel,
+  resting,
+  request,
+  sync,
+  cloud,
+  needsDateCheck,
+  recordPass,
+} from "./store";
+import { checkSlot, clock, midnight } from "../../../packages/reminder-engine";
 import { schedule, permission } from "./native";
 const task = "remainder-refresh";
 Tasks.defineTask(task, async () => {
@@ -34,12 +38,13 @@ async function updateReminders(verifiedAt = 0) {
       automatic: canSync(a),
       name: a.name,
       url: a.url,
-      done: progress(a, events, now, o.zone).done,
+      done: dailyProgress(a, events, now, o.zone).done,
     }));
   await schedule(
     JSON.stringify({
       ...o,
       verifiedAt,
+      dateCheck: needsDateCheck(day),
       refreshed: accounts.filter(
         (a) =>
           a.enabled &&
@@ -68,15 +73,28 @@ let pendingCheck: Promise<void> | undefined;
 async function runCheck(force: boolean) {
   useModel.getState().roll();
   const now = Date.now(),
-    slot = checkSlot(now);
+    slot = checkSlot(now),
+    zone = useModel.getState().options.zone,
+    day = clock(now, zone).day,
+    changed = needsDateCheck(day);
+  const currentDay = () =>
+    clock(Date.now(), useModel.getState().options.zone).day;
+  const shouldCheck = (id: string) => {
+    const m = useModel.getState();
+    const a = m.accounts.find((item) => item.id === id);
+    if (!a?.enabled || !canSync(a) || currentDay() !== day) return false;
+    return (
+      force || changed || !dailyProgress(a, m.events, Date.now(), zone).done
+    );
+  };
   let failed = false;
   const deferred: string[] = [];
   for (const { id } of useModel.getState().accounts) {
     const m = useModel.getState();
     const a = m.accounts.find((item) => item.id === id);
-    if (!a?.enabled || !canSync(a)) continue;
+    if (!a || !shouldCheck(id)) continue;
     const last = Math.max(a.checked ?? 0, a.attempted ?? 0);
-    if (!force && last >= slot && last <= Date.now()) continue;
+    if (!force && !changed && last >= slot && last <= Date.now()) continue;
     try {
       if ((await m.refresh(id)) === "deferred") deferred.push(id);
     } catch {
@@ -87,13 +105,25 @@ async function runCheck(force: boolean) {
   const deadline = slot + 55000;
   for (const id of deferred) {
     if (Date.now() >= deadline) break;
+    if (!shouldCheck(id)) continue;
     try {
       await useModel.getState().refresh(id, deadline);
     } catch {
       failed = true;
     }
   }
-  if (cloud() && !failed) void sync(false).catch(() => {});
+  if (currentDay() !== day) {
+    await updateReminders();
+    return;
+  }
+  recordPass(day);
+  const m = useModel.getState();
+  if (
+    cloud() &&
+    !failed &&
+    (force || changed || m.accounts.some((a) => shouldCheck(a.id)))
+  )
+    void sync(false).catch(() => {});
   await updateReminders(now);
 }
 export function refreshSelected(force = false) {

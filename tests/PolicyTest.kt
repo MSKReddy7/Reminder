@@ -1,6 +1,11 @@
 package app.theremainder.mobile
 
 fun main() {
+    check(!Policy.needsCheck(8,0,false,false))
+    check(Policy.needsCheck(8,1,false,false))
+    check(Policy.needsCheck(8,0,true,false))
+    check(Policy.needsCheck(8,0,false,true))
+    check(!Policy.needsCheck(0,0,true,true))
     check(Policy.slideWidth(0f)==0f && Policy.slideHeight(0f)==0f)
     check(Policy.slideWidth(1f)==1f && Policy.slideHeight(1f)==1f)
     check(Policy.slideWidth(.5f)>Policy.slideHeight(.5f))

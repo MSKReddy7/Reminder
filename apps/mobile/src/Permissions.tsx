@@ -11,7 +11,18 @@ import {
   ShieldCheck,
 } from "lucide-react-native";
 import { native } from "./native";
-import { Button, Caption, Row, Section, T, Tap, useColors } from "./ui";
+import { nextPermission } from "./permissionSteps";
+import {
+  Card,
+  Page,
+  Button,
+  Caption,
+  Row,
+  Section,
+  T,
+  Tap,
+  useColors,
+} from "./ui";
 
 const android = Platform.OS === "android";
 const api = Number(Platform.Version);
@@ -58,7 +69,9 @@ const visible = items.filter(({ key }) => {
   return key === "battery" || api >= 26;
 });
 
-export default function Permissions() {
+export default function Permissions({ onFinish }: { onFinish?: () => void }) {
+  const [skipped, setSkipped] = useState<Access[]>([]);
+  const [opening, setOpening] = useState(false);
   const c = useColors();
   const [status, setStatus] = useState<Status>();
   const seq = useRef(0);
@@ -87,6 +100,8 @@ export default function Permissions() {
   }, [refresh]);
 
   async function open(key?: Access) {
+    if (opening) return;
+    setOpening(true);
     try {
       if (key === "notifications" && !status?.notifications) {
         const current = await Notifications.getPermissionsAsync();
@@ -95,6 +110,12 @@ export default function Permissions() {
           current.canAskAgain &&
           (!android || api >= 33)
         ) {
+          if (android) {
+            await Notifications.setNotificationChannelAsync("progress", {
+              name: "Daily progress",
+              importance: Notifications.AndroidImportance.LOW,
+            });
+          }
           await Notifications.requestPermissionsAsync();
           await refresh();
           return;
@@ -107,9 +128,72 @@ export default function Permissions() {
         "Could not open settings",
         "Open The Remainder in your phone’s app settings.",
       );
+    } finally {
+      setOpening(false);
     }
   }
 
+  const next = nextPermission(
+    visible.map((item) => item.key),
+    status,
+    skipped,
+  );
+  const step = visible.find((item) => item.key === next);
+  useEffect(() => {
+    if (onFinish && status && !step) onFinish();
+  }, [onFinish, status, step]);
+  if (onFinish) {
+    const Icon = step?.icon ?? ShieldCheck;
+    return (
+      <Page>
+        <Caption>The Remainder</Caption>
+        <T bold size={30}>
+          Permissions
+        </T>
+        <T color={c.dim}>
+          Choose what to allow. You can change these choices later in Settings →
+          Permissions.
+        </T>
+        {step ? (
+          <Card>
+            <Row>
+              <Icon size={25} color={c.green} />
+              <Caption>{`Step ${visible.indexOf(step) + 1} of ${visible.length}`}</Caption>
+              {(next === "battery" || next === "accessibility") && (
+                <Caption>Optional</Caption>
+              )}
+            </Row>
+            <T bold size={22}>
+              {step.title}
+            </T>
+            <T color={c.dim}>{step.hint}</T>
+            {next !== "notifications" && (
+              <T color={c.dim} size={13}>
+                Return here after choosing in Android Settings. Enabled
+                permissions are skipped automatically.
+              </T>
+            )}
+            <Button
+              active
+              label={
+                next === "notifications"
+                  ? "Allow notifications"
+                  : "Open settings"
+              }
+              on={() => open(step.key)}
+            />
+            <Button
+              label="Skip this step"
+              on={() => setSkipped((prev) => [...prev, step.key])}
+            />
+          </Card>
+        ) : (
+          <T color={c.dim}>Checking permissions…</T>
+        )}
+        <Button label="Set up later" on={onFinish} />
+      </Page>
+    );
+  }
   const enabled = visible.filter(({ key }) => status?.[key]).length;
   const subtitle = !status
     ? "Checking access…"

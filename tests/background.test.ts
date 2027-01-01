@@ -15,7 +15,7 @@ function stub(name: string, exports: unknown) {
     exports,
   } as NodeJS.Module;
 }
-test("headless checks run sequentially all day, including after completion", async (t) => {
+test("headless checks rest completed goals and recheck once on dates in either direction", async (t) => {
   const noon = Date.parse("2027-01-01T06:30:00Z");
   let now = noon - 1;
   t.mock.method(Date, "now", () => now);
@@ -73,7 +73,12 @@ test("headless checks run sequentially all day, including after completion", asy
   stub("expo-task-manager", { defineTask: () => {} });
   stub("expo-background-task", {});
   stub("expo-notifications", {});
+  let pollDay = "2027-01-01";
   stub("../apps/mobile/src/store", {
+    needsDateCheck: (day: string) => day !== pollDay,
+    recordPass: (day: string) => {
+      pollDay = day;
+    },
     useModel: { getState: () => model },
     resting: () => false,
     cloud: () => false,
@@ -112,23 +117,34 @@ test("headless checks run sequentially all day, including after completion", asy
       confidence: "direct",
     });
   await task!();
-  assert.equal(calls.length, 16);
+  assert.deepEqual(calls.slice(8), ["monkeytype"]);
   assert.equal(snapshot!.goals.filter((g) => !g.done).length, 1);
   accounts[7].enabled = false;
   now += 60000;
   await task!();
-  assert.equal(calls.length, 23);
+  assert.equal(calls.length, 9);
   assert.equal(snapshot!.goals.length, 7);
   assert.ok(snapshot!.goals.every((g) => g.done));
-  now = noon + 12 * 3600000;
+  now = noon + 2 * 3600000;
   await task!();
-  assert.equal(calls.length, 30);
+  assert.equal(calls.length, 9);
   now = noon + 24 * 3600000;
   await task!();
-  assert.equal(calls.length, 37);
+  assert.equal(calls.length, 16);
+  assert.equal(pollDay, "2027-01-02");
+  now = noon + 60000;
+  await task!();
+  assert.equal(calls.length, 23);
+  assert.ok(snapshot!.goals.every((g) => g.done));
   now = noon;
   await task!();
-  assert.equal(calls.length, 44);
+  assert.equal(calls.length, 23);
+  assert.ok(snapshot!.goals.every((g) => g.done));
+  now = noon - 24 * 3600000;
+  await task!();
+  assert.equal(calls.length, 30);
+  assert.equal(pollDay, "2026-12-31");
+  assert.ok(snapshot!.goals.every((g) => !g.done));
   // A provider failure cannot prevent subsequent accounts from running.
   now += 60000;
   const original = model.refresh;
@@ -138,7 +154,7 @@ test("headless checks run sequentially all day, including after completion", asy
   };
   await task!();
   assert.deepEqual(
-    calls.slice(44),
+    calls.slice(30),
     accounts.filter((a) => a.enabled && a.id !== "leetcode").map((a) => a.id),
   );
   now += 60000;

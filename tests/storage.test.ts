@@ -48,6 +48,13 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
   const time = t.mock.method(Date, "now", () => now);
   const { useModel, restore, backup, erase } =
     require("../apps/mobile/src/store") as typeof import("../apps/mobile/src/store");
+  const {
+    needsPermissionSetup,
+    finishPermissionSetup,
+  } = require("../apps/mobile/src/store");
+  assert.ok(needsPermissionSetup());
+  finishPermissionSetup();
+  assert.equal(needsPermissionSetup(), false);
   const a: Account = {
     id: "1",
     platform: "spoj",

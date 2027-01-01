@@ -25,50 +25,6 @@ class ReminderPackage : ReactPackage {
 class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     override fun getName() = "Remainder"
 
-    @ReactMethod fun deliveryTest(start: Boolean, promise: Promise) {
-        Handler(Looper.getMainLooper()).post {
-            val c = ctx.applicationContext
-            cancelTest(c)
-            if(!start) {
-                promise.resolve(null)
-                return@post
-            }
-            val activity = ctx.currentActivity
-            runCatching {
-                check(activity != null && state(c).contains("snapshot")) { "Open the dashboard first." }
-                check(exact(c) && Settings.canDrawOverlays(c) && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) { "Allow notifications, overlays and alarms first." }
-                planTest(c,System.currentTimeMillis()+30000,1)
-                activity.finishAndRemoveTask()
-                promise.resolve(null)
-            }.onFailure {
-                cancelTest(c)
-                promise.reject("TEST_FAILED",it.message,it)
-            }
-        }
-    }
-    @ReactMethod fun preview(alarm: Boolean) {
-        Handler(Looper.getMainLooper()).post {
-            val c = ctx.applicationContext
-            val o = JSONObject(state(c).getString("snapshot",null) ?: return@post)
-            val sample = listOf("LeetCode","Codeforces","GitHub","Monkeytype").mapIndexed { i,name ->
-                JSONObject().put("done",i>=2).put("name",name).put("url","remainder://today")
-            }
-            o.put("testLabel","Preview").put("testNotification",93)
-            if (alarm) {
-                val nm = c.getSystemService(NotificationManager::class.java)
-                if (!nm.areNotificationsEnabled()) return@post
-                val shown = DockStateManager.show(c,o,sample.take(2),sample.size)
-                val channel = alarmChannel(c,o,shown)
-                nm.notify(93, NotificationCompat.Builder(c,channel)
-                    .setContentTitle("Practice alarm test").setSmallIcon(R.drawable.ic_reminder)
-                    .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setTimeoutAfter(5000).setAutoCancel(true).setContentIntent(home(c)).build())
-            } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
-                DockStateManager.show(c,o,sample.take(2),sample.size)
-            } else runCatching { DockPermissionManager.request(c) }
-        }
-    }
-
     @ReactMethod fun update(payload: String) {
         Handler(Looper.getMainLooper()).post {
             val snapshot = JSONObject(payload)
@@ -78,7 +34,7 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             prefs.edit().putString("snapshot", payload).apply()
             val verified = snapshot.optLong("verifiedAt")
             if(verified>0) {
-                val summary = "${snapshot.optInt("refreshed")}/${snapshot.optInt("automaticCount")} refreshed, ${snapshot.optInt("errors")} errors"
+                val summary = "${snapshot.optInt("refreshed")} refreshed, ${snapshot.optInt("errors")} errors"
                 prefs.edit().putLong("verified",verified).putString("summary",summary).apply()
                 android.util.Log.i("PracticeSync",summary)
             }
@@ -88,12 +44,6 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             }
             reconcile(ctx.applicationContext)
         }
-    }
-
-    @ReactMethod fun diagnostics(promise: Promise) {
-        val enabled = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        val battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery\nLast background check: ${state(ctx).getLong("verified",0).let { if(it>0) java.util.Date(it).toString() else "Waiting" }}\n${state(ctx).getString("summary","")}")
     }
 
     @ReactMethod fun permissionStatus(promise: Promise) {
@@ -144,8 +94,6 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when(intent.action) {
             "dismissDock" -> { DockStateManager.dismiss(context);return }
-            CHECK -> { deliverTest(context.applicationContext); return }
-            CANCEL_CHECK -> { cancelTest(context.applicationContext); return }
         }
         val prefs = state(context)
         val day = JSONObject(prefs.getString("snapshot","{}")!!).optString("day")
@@ -194,7 +142,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val goals = (0 until list.length()).map { list.getJSONObject(it) }
     if (o.getString("day") != day) {
         goals.forEach { it.put("done",false) }
-        o.put("day",day)
+        o.put("day",day).put("dateCheck",true)
         val tomorrow = calendar.clone() as Calendar
         tomorrow.add(Calendar.DAY_OF_MONTH,1)
         tomorrow.set(Calendar.HOUR_OF_DAY,0)
@@ -228,9 +176,11 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
     }.timeInMillis
     val times = (0..2).map { i -> at(o.getJSONArray("minutes").getInt(i)) }
-    // Keep network work independent of notification permissions, completion and quiet hours.
+    // Only unfinished automatic goals need minute jobs. Recheck every source on a new date.
     val work = WorkManager.getInstance(c)
-    if (goals.any { it.optBoolean("automatic",true) }) {
+    val automatic=goals.filter { it.optBoolean("automatic",true) }
+    val dateCheck=o.optBoolean("dateCheck")
+    if (Policy.needsCheck(automatic.size,automatic.count { !it.getBoolean("done") },dateCheck,force)) {
         // Recover if the process dies between minute jobs. This is independent of alerts.
         if (!prefs.getBoolean("recovery",false)) {
             work.enqueueUniquePeriodicWork("practice-recovery",ExistingPeriodicWorkPolicy.KEEP,
@@ -271,14 +221,14 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         minOf(time,dockStart) else time
     if (left.isEmpty() || skip || pause>now || now<times[0] || !enabled || !allowed || quiet) {
         clear()
-        if (goals.isNotEmpty() && !o.getBoolean("vacation")) {
+        if (goals.isNotEmpty() && (!o.getBoolean("vacation") || automatic.isNotEmpty())) {
             val next = when {
                 left.isEmpty() || skip || !enabled || !allowed -> end
                 pause>now -> minOf(end,maxOf(pause,times[0]))
                 quiet -> if(until>now) until else end
                 else -> times[0]
             }
-            arm(dockWake(next), dockWake(next)<end)
+            arm(dockWake(next), dockWake(next)<end || automatic.isNotEmpty())
         }
         return
     }
@@ -367,46 +317,4 @@ private fun alarmChannel(c: Context, o: JSONObject, cardVisible: Boolean = false
         }
     }
     return channel
-}
-// A finite, independent test. Never change the user's completion, snooze, or daily timer.
-private const val CHECK = "remainder.delivery.test"
-private const val CANCEL_CHECK = "remainder.delivery.cancel"
-private const val TEST_ID = 95
-private fun testPrefs(c: Context) = c.getSharedPreferences("delivery-test",Context.MODE_PRIVATE)
-private fun cancelTest(c: Context) {
-    c.getSystemService(AlarmManager::class.java).cancel(action(c,CHECK))
-    c.getSystemService(NotificationManager::class.java).cancel(TEST_ID)
-    testPrefs(c).edit().clear().apply()
-    DockStateManager.hideTest()
-}
-private fun planTest(c: Context, time: Long, round: Int) {
-    testPrefs(c).edit().putLong("due",time).putInt("round",round).apply()
-    c.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
-        AlarmManager.RTC_WAKEUP,time,action(c,CHECK))
-}
-private fun deliverTest(c: Context) {
-    val prefs = testPrefs(c)
-    val due = prefs.getLong("due",0L)
-    val round = prefs.getInt("round",0)
-    val now = System.currentTimeMillis()
-    if(round !in 1..2 || now<due-1000) return
-    prefs.edit().clear().apply()
-    if(now-due>60000L || !exact(c)) return
-    val settings = JSONObject(state(c).getString("snapshot",null) ?: return)
-    val nm = c.getSystemService(NotificationManager::class.java)
-    if(!nm.areNotificationsEnabled()) return
-    val again = round==1 && runCatching {
-        planTest(c, due+Policy.interval,2)
-    }.isSuccess
-    val sample = listOf(JSONObject().put("done",false).put("name","LeetCode").put("url","remainder://today"))
-    settings.put("testLabel","Test $round/2")
-    val shown=DockStateManager.show(c,settings,sample,sample.size)
-    val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings,shown))
-        .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setContentTitle("Reminder test $round of 2").setSmallIcon(R.drawable.ic_reminder)
-        .setContentText(if(again) "Next test in 5 minutes" else "Test finished")
-        .setTimeoutAfter(10000L).setAutoCancel(true)
-        .addAction(0,if(again) "Cancel test" else "Dismiss",action(c,CANCEL_CHECK))
-    nm.notify(TEST_ID,alarm.build())
-    android.util.Log.i("ReminderTest","round=$round due=$due fired=$now notification=$TEST_ID next=$again")
 }

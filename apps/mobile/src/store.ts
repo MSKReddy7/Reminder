@@ -89,11 +89,23 @@ const put = (id: string, e: Evidence) =>
     e.at,
     JSON.stringify(e),
   );
-const data: Data = JSON.parse(kv.getString("model") ?? "null") ?? {
+const savedModel = kv.getString("model");
+if (!savedModel) kv.set("permissionSetup", "pending");
+export function needsPermissionSetup() {
+  return kv.getString("permissionSetup") === "pending";
+}
+export function finishPermissionSetup() {
+  kv.set("permissionSetup", "complete");
+}
+const data: Data = JSON.parse(savedModel ?? "null") ?? {
   accounts: [],
   options: initial,
   since: clock(Date.now(), zone).day,
 };
+// This date tracks completed polling passes independently of history rollover.
+if (!kv.getString("pollDay")) kv.set("pollDay", data.since);
+export const needsDateCheck = (day: string) => kv.getString("pollDay") !== day;
+export const recordPass = (day: string) => kv.set("pollDay", day);
 // Optional personal builds ship a one-time public profile import. Never include secrets.
 const preset = process.env.EXPO_PUBLIC_PRACTICE_PROFILES;
 if (preset && !kv.getBoolean("profilesImported")) {

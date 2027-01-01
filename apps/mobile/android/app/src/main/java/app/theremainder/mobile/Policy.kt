@@ -16,6 +16,8 @@ internal object Policy {
 
     const val interval = 300000L
     const val halfHour = 1800000L
+    fun needsCheck(automatic:Int,pending:Int,dateCheck:Boolean,force:Boolean)=
+        automatic>0 && (pending>0 || dateCheck || force)
     fun checkSlot(now: Long) = now / 60000L * 60000L
     fun noticeSlot(now: Long, noon: Long, evening: Long, night: Long) = when {
         now < noon -> 0L

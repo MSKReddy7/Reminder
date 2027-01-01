@@ -1,3 +1,4 @@
+import { dailyProgress } from "./dailyProgress";
 import { heatmapSite } from "../../../packages/platform-adapters/calendar";
 import { refreshSelected, retireLegacyTimer } from "./background";
 import React, { useEffect, useState, useMemo } from "react";
@@ -47,7 +48,6 @@ import {
   daysBack,
   midnight,
   stage,
-  progress,
   streak,
   quiet,
 } from "../../../packages/reminder-engine";
@@ -71,6 +71,8 @@ import {
 } from "./ui";
 import Platforms from "./Platforms";
 import Settings from "./Settings";
+import Permissions from "./Permissions";
+import { needsPermissionSetup, finishPermissionSetup, needsDateCheck } from "./store";
 import { schedule } from "./native";
 const Tabs = createBottomTabNavigator();
 const fmt = (n: number) => Math.floor(n / 60) + "h " + (n % 60) + "m";
@@ -104,7 +106,7 @@ function useDaily() {
     .filter((a) => a.enabled)
     .map((a) => ({
       ...a,
-      ...progress(a, m.events, now, o.zone),
+      ...dailyProgress(a, m.events, now, o.zone),
     }));
   const pending = goals.filter((a) => !a.done),
     done = goals.filter((a) => a.done).length;
@@ -152,12 +154,13 @@ function Monitor() {
     if (!goals.length || AppState.currentState !== "active") return;
     if (Platform.OS === "android") return; // Native scheduler also runs in the foreground.
     void refreshSelected().catch(() => {});
-  }, [slot, goals.length]);
+  }, [slot, day, goals.length]);
   const payload = JSON.stringify({
     ...o,
     end,
     day,
     paused,
+    dateCheck: needsDateCheck(day),
     goals: goals.map((a) => ({
       name: a.name,
       url: a.url,
@@ -173,7 +176,7 @@ function Monitor() {
       );
     void reconcile();
     const listener = AppState.addEventListener("change", (status) => {
-      if (status === "active" && Date.now() < end) void reconcile();
+      if (status === "active" && clock(Date.now(), o.zone).day === day) void reconcile();
     });
     return () => listener.remove();
   }, [payload, plan.level, isQuiet, slot]);
@@ -792,7 +795,7 @@ function Today({ navigation }: any) {
           </View>
           <T color={c.dim} size={12} style={{ textAlign: "center" }}>
             {time} · {o.zone}
-            {goals.some(canSync) ? " · Checks every minute" : ""}
+            {pending.some(canSync) ? " · Checking unfinished goals" : ""}
           </T>
         </>
       )}
@@ -950,12 +953,17 @@ function History() {
 }
 export default function App() {
   const c = useColors();
+  const [setup, setSetup] = useState(needsPermissionSetup);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
           <StatusBar barStyle={c.light ? "dark-content" : "light-content"} />
           <QueryClientProvider client={query}>
+            {setup ? <Permissions onFinish={() => {
+              finishPermissionSetup();
+              setSetup(false);
+            }} /> : <>
             <Monitor />
             <NavigationContainer
               linking={{
@@ -1004,6 +1012,7 @@ export default function App() {
                 <Tabs.Screen name="Settings" component={Settings} />
               </Tabs.Navigator>
             </NavigationContainer>
+            </>}
           </QueryClientProvider>
         </SafeAreaView>
       </SafeAreaProvider>

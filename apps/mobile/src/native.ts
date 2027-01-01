@@ -86,15 +86,3 @@ export function schedule(payload: string) {
     });
   return work;
 }
-export async function test() {
-  if (!(await permission()))
-    throw Error("Notifications disabled in system settings");
-  await N.scheduleNotificationAsync({
-    content: {
-      title: "The Remainder",
-      body: "Your practice reminder is ready.",
-      sound: "default",
-    },
-    trigger: null,
-  });
-}
