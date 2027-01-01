@@ -26,7 +26,7 @@ export default function Platforms({ navigation }: any) {
     "checking" | "saved" | "missing" | "error"
   >("missing");
   React.useEffect(() => {
-    if (p !== "github" || !id) {
+    if ((p !== "github" && p !== "monkeytype") || !id) {
       setTokenState("missing");
       return;
     }
@@ -274,11 +274,31 @@ export default function Platforms({ navigation }: any) {
           )}
           {p === "monkeytype" && (
             <>
+              <T bold>
+                {tokenState === "checking"
+                  ? "Checking for a saved ApeKey…"
+                  : tokenState === "saved"
+                    ? "ApeKey saved on this device"
+                    : tokenState === "error"
+                      ? "Could not check saved ApeKey"
+                      : "No ApeKey saved"}
+              </T>
               <Field
-                label="Optional ApeKey (secure, device only)"
+                label={tokenState === "saved"
+                  ? "Replacement ApeKey · leave blank to keep"
+                  : "Optional ApeKey (secure, device only)"}
                 secure
                 value={key}
                 set={secret}
+              />
+              <Button
+                label="Monkeytype ApeKey settings ↗"
+                on={() => {
+                  const settings = "https://monkeytype.com/account-settings?tab=apeKeys";
+                  void Linking.openURL(settings).catch(() =>
+                    Alert.alert("Could not open Monkeytype", settings),
+                  );
+                }}
               />
               <Field label="Minimum WPM" value={w} set={wpm} />
               <Field label="Minimum accuracy %" value={ac} set={acc} />

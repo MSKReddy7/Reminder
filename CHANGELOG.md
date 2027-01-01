@@ -1,5 +1,9 @@
 # Release notes
 
+## [1.3.8](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.8)
+
+- Open Monkeytype’s ApeKey settings from the account editor. The editor confirms whether an ApeKey is saved without revealing it.
+
 ## [1.3.7](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.7)
 
 - GitHub checks recently pushed repositories first and stops when the daily target is met. A target of one checks for the first verified commit.
