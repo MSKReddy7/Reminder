@@ -2,7 +2,7 @@
   "expo": {
     "name": "The Remainder",
     "slug": "the-remainder",
-    "version": "1.0.10",
+    "version": "1.1.0",
     "scheme": "remainder",
     "userInterfaceStyle": "automatic",
     "android": {
@@ -21,6 +21,11 @@
         "NSAlarmKitUsageDescription": "Schedule a practice alarm when daily goals are still incomplete."
       }
     },
-    "plugins": ["expo-sqlite", "expo-secure-store", "expo-notifications"]
+    "plugins": [
+      "./ios-extension/withPracticeWidget.js",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-notifications"
+    ]
   }
 }

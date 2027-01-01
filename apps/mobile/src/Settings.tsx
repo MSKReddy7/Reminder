@@ -43,7 +43,8 @@ import React, { useState } from "react";
 import { Linking, Alert, Switch, View, Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
-import { clock } from "../../../packages/reminder-engine";
+import { useFloatingDock } from "./useFloatingDock";
+import { clock, midnight } from "../../../packages/reminder-engine";
 import { useModel, erase, backup, type Options } from "./store";
 import { test, permission, native } from "./native";
 import { T, Page, Row, Section, Button, Field, useColors } from "./ui";
@@ -88,6 +89,68 @@ export default function Settings() {
   function save(p: Partial<Options>) {
     m.save({ options: { ...useModel.getState().options, ...p } });
   }
+  const [live, setLive] = useState(false);
+  const full = React.useRef(false);
+  const { dock, permitted } = useFloatingDock({
+    dockExpanded: () => {
+      full.current = true;
+    },
+    dockCollapsed: () => {
+      full.current = false;
+    },
+    dockDismissed: () => setLive(false),
+    permissionChanged: (v) => {
+      if (!v) setLive(false);
+    },
+  });
+  function stopPreview() {
+    setLive(false);
+    void dock?.endPreview().catch(() => {});
+  }
+  function renderPreview(expanded: boolean) {
+    const enabled = m.accounts.filter((a) => a.enabled);
+    const sample = enabled.length
+      ? enabled
+      : [
+          {
+            name: "LeetCode",
+            platform: "leetcode",
+            url: "https://leetcode.com/",
+          },
+          { name: "GitHub", platform: "github", url: "https://github.com/" },
+        ];
+    return dock?.show({
+      ...o,
+      preview: true,
+      expanded,
+      end: midnight(Date.now(), o.zone),
+      goals: sample.map(({ platform, name, url }, i) => ({
+        platform,
+        name,
+        url,
+        done: i >= Math.ceil(sample.length / 2),
+      })),
+    });
+  }
+  async function preview(expanded: boolean) {
+    try {
+      if (!dock || !(await dock.requestPermission()))
+        return Alert.alert("Allow display over other apps first");
+      full.current = expanded;
+      await renderPreview(expanded);
+      setLive(true);
+    } catch (e) {
+      Alert.alert(String(e));
+    }
+  }
+  React.useEffect(() => {
+    if (!live) return;
+    const timeout = setTimeout(stopPreview, 60000);
+    return () => clearTimeout(timeout);
+  }, [live]);
+  React.useEffect(() => {
+    if (live) void renderPreview(full.current)?.catch(() => setLive(false));
+  }, [o]);
   function apply() {
     const minutes = times.map(
       (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)),
@@ -138,8 +201,8 @@ export default function Settings() {
           Enabled accounts are checked one at a time each minute, even after
           completion. Android and site limits can delay checks. Clear the first
           notification anytime. Evening reminders repeat every 30 minutes. Tap
-          anywhere to shrink the late-night countdown. Alerts stop when all
-          goals are complete.
+          outside the dock to collapse it. Alerts stop when all goals are
+          complete.
         </T>
         {Platform.OS === "android" && (
           <Row>
@@ -184,7 +247,7 @@ export default function Settings() {
                     [
                       "Clearable progress",
                       "Every 30 minutes",
-                      "Alarm and dock",
+                      "Alarm escalation",
                     ][i]
                   }
                 </T>
@@ -228,7 +291,7 @@ export default function Settings() {
         />
         <Button label="Save schedule" active on={apply} />
         <T color={c.dim}>
-          Tap anywhere to minimize the dock. Snooze or stop tonight from the
+          Tap outside the panel to minimize it. Snooze or stop tonight from the
           alarm notification. Locked screens use notifications. Sound and
           vibration follow the system channel.
         </T>
@@ -302,60 +365,158 @@ export default function Settings() {
           />
         </Row>
       </Section>
-      {Platform.OS === "android" && (
-        <Section
-          title="Floating reminder"
-          icon={PanelsTopLeft}
-          subtitle="Countdown and unfinished icons"
-        >
-          <Row>
-            {["Auto", "Left", "Center", "Right"].map((x) => (
+      <Section
+        title="Floating dock"
+        icon={PanelsTopLeft}
+        subtitle={o.dockEnabled ? "17:00 – midnight · Enabled" : "Off"}
+      >
+        <Row>
+          <View style={{ flex: 1 }}>
+            <T bold>
+              {Platform.OS === "ios" ? "Live Activity" : "Show daily progress"}
+            </T>
+          </View>
+          <Switch
+            value={o.dockEnabled}
+            trackColor={{ true: c.green, false: c.line }}
+            onValueChange={async (enabled) => {
+              try {
+                if (
+                  enabled &&
+                  Platform.OS === "android" &&
+                  !(await dock?.requestPermission())
+                )
+                  return Alert.alert(
+                    "Allow display over other apps to enable the dock",
+                  );
+                if (!enabled) {
+                  setLive(false);
+                  await dock?.endPreview();
+                }
+                save({ dockEnabled: enabled });
+              } catch (e) {
+                Alert.alert(String(e));
+              }
+            }}
+          />
+        </Row>
+        <T color={c.dim}>
+          Appears at 5 PM while goals are pending. Tap the title to collapse.
+          Hold it to dismiss for today. Finishing every goal closes it
+          automatically.
+        </T>
+        {Platform.OS === "android" && (
+          <>
+            {!permitted && (
               <Button
-                key={x}
-                label={x}
-                active={o.position === x}
-                on={() => save({ position: x })}
+                label="Allow overlay"
+                on={() =>
+                  dock?.requestPermission().catch((e) => Alert.alert(String(e)))
+                }
               />
-            ))}
-          </Row>
-          {(["width", "height", "opacity"] as const).map((k, i) => (
-            <Row key={k}>
+            )}
+            <Row>
+              <Button
+                label={live ? "End live preview" : "Live preview"}
+                active={live}
+                on={() => (live ? stopPreview() : preview(false))}
+              />
+              <Button label="Test floating dock" on={() => preview(true)} />
+            </Row>
+            <T color={c.dim}>
+              Preview uses sample progress for one minute. Tap the pill to
+              expand it. Changes appear live.
+            </T>
+            <Row>
               <View style={{ flex: 1 }}>
-                <T>
-                  {k} · {o[k]}
-                  {i === 3 ? " min" : ""}
-                </T>
+                <T>Expand to full width</T>
               </View>
-              {[-1, 1].map((d) => (
+              <Switch
+                value={o.dockFullWidth}
+                onValueChange={(dockFullWidth) => save({ dockFullWidth })}
+              />
+            </Row>
+            <T bold>Camera position</T>
+            <Row>
+              {["Auto", "Manual", "Left", "Center", "Right"].map((x) => (
                 <Button
-                  key={d}
-                  label={d === 1 ? "+" : "−"}
-                  on={() =>
-                    save({
-                      [k]: Math.min(
-                        [320, 90, 100, 60][i],
-                        Math.max(
-                          [125, 42, 50, 0][i],
-                          o[k] + d * [10, 4, 5, 5][i],
-                        ),
-                      ),
-                    })
-                  }
+                  key={x}
+                  label={x}
+                  active={o.position === x}
+                  on={() => save({ position: x })}
                 />
               ))}
             </Row>
-          ))}
-          <Row>
-            <T>Vibrate</T>
-            <Switch
-              trackColor={{ true: c.green, false: c.line }}
-              value={o.vibrate}
-              onValueChange={(vibrate) => save({ vibrate })}
-            />
-            <Button label="Alarm sound" on={() => native.settings("sound")} />
-          </Row>
-        </Section>
-      )}
+            {(
+              [
+                ["dockX", "X offset", 0, 1600, 10],
+                ["dockY", "Y offset", 0, 2000, 10],
+                ["width", "Collapsed width", 125, 320, 10],
+                ["height", "Collapsed height", 42, 90, 4],
+                ["expandedWidth", "Expanded width", 280, 560, 10],
+                ["opacity", "Pill opacity", 50, 100, 5],
+                ["dockSpeed", "Animation speed", 50, 200, 25],
+              ] as const
+            ).map(([k, label, min, max, step]) => {
+              if (k === "expandedWidth" && o.dockFullWidth) return null;
+              if ((k === "dockX" || k === "dockY") && o.position !== "Manual")
+                return null;
+              return (
+                <Row key={k}>
+                  <View style={{ flex: 1 }}>
+                    <T>
+                      {label} · {o[k]}
+                      {k === "opacity" || k === "dockSpeed" ? "%" : " dp"}
+                    </T>
+                  </View>
+                  {[-1, 1].map((d) => (
+                    <Button
+                      key={d}
+                      label={d === 1 ? "+" : "−"}
+                      on={() =>
+                        save({
+                          [k]: Math.min(max, Math.max(min, o[k] + step * d)),
+                        })
+                      }
+                    />
+                  ))}
+                </Row>
+              );
+            })}
+            <Row>
+              <View style={{ flex: 1 }}>
+                <T>Dock theme</T>
+              </View>
+              {["Black", "Slate"].map((dockTheme) => (
+                <Button
+                  key={dockTheme}
+                  label={dockTheme}
+                  active={o.dockTheme === dockTheme}
+                  on={() => save({ dockTheme })}
+                />
+              ))}
+            </Row>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <T>Unfinished platform icons</T>
+              </View>
+              <Switch
+                value={o.dockIcons}
+                onValueChange={(dockIcons) => save({ dockIcons })}
+              />
+            </Row>
+            <Row>
+              <T>Vibrate</T>
+              <Switch
+                trackColor={{ true: c.green, false: c.line }}
+                value={o.vibrate}
+                onValueChange={(vibrate) => save({ vibrate })}
+              />
+              <Button label="Alarm sound" on={() => native.settings("sound")} />
+            </Row>
+          </>
+        )}
+      </Section>
       <Section title="Appearance" icon={Palette} subtitle="Choose your theme">
         <Row>
           {["AMOLED", "Dark", "Light", "System"].map((theme) => (

@@ -42,6 +42,14 @@ export const initial = {
   repeat: 5,
   quietStart: 0,
   quietEnd: 0,
+  dockEnabled: false,
+  dockX: 100,
+  dockY: 0,
+  dockFullWidth: true,
+  expandedWidth: 380,
+  dockSpeed: 100,
+  dockTheme: "Black",
+  dockIcons: true,
   width: 164,
   height: 46,
   position: "Auto",
@@ -129,11 +137,13 @@ if (preset && !kv.getBoolean("noonScheduleV1")) {
     minutes: [720, 1080, 1380],
     notify: true,
     float: true,
+    dockEnabled: true,
     alarm: true,
     repeat: 5,
   };
   kv.set("noonScheduleV1", true);
 }
+data.options.dockEnabled ??= data.options.float;
 kv.set("model", JSON.stringify(data));
 export const useModel = create<Model>((set, get) => ({
   ...data,
@@ -409,7 +419,13 @@ export function restore(json: string) {
   query.clear();
   model.save({
     accounts: autoAccounts(value.accounts),
-    options: { ...value.options, alarm: false, notify: false, float: false },
+    options: {
+      ...value.options,
+      dockEnabled: false,
+      alarm: false,
+      notify: false,
+      float: false,
+    },
     since: value.since,
   });
   useModel.setState({ events: load(), archive: history() });

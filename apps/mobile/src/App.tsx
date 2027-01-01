@@ -957,7 +957,12 @@ export default function App() {
           <StatusBar barStyle={c.light ? "dark-content" : "light-content"} />
           <QueryClientProvider client={query}>
             <Monitor />
-            <NavigationContainer>
+            <NavigationContainer
+              linking={{
+                prefixes: ["remainder://"],
+                config: { screens: { Today: "today" } },
+              }}
+            >
               <Tabs.Navigator
                 screenOptions={({ route }) => ({
                   headerShown: false,

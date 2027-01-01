@@ -23,7 +23,7 @@ export function schedule(payload: string) {
     .then(async () => {
       if (Platform.OS === "android" && native) return native.update(payload);
       const o: Options & {
-        goals: { name: string; done: boolean }[];
+        goals: { name: string; done: boolean; url: string }[];
         end: number;
         paused: boolean;
       } = JSON.parse(payload);
@@ -37,8 +37,8 @@ export function schedule(payload: string) {
       }
       const minute = clock(Date.now(), o.zone).minute;
       if (
-        o.float &&
-        minute >= o.minutes[1] &&
+        o.dockEnabled &&
+        minute >= 17 * 60 &&
         !quiet(minute, o.quietStart, o.quietEnd)
       )
         await apple
@@ -51,6 +51,7 @@ export function schedule(payload: string) {
               .map((x) => x.name)
               .join(", ")
               .slice(0, 180),
+            pending.slice(0, 6).map((a) => a.url),
           )
           .catch(() => {});
       else await apple?.end();

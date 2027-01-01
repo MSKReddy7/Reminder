@@ -57,14 +57,14 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             if (alarm) {
                 val nm = c.getSystemService(NotificationManager::class.java)
                 if (!nm.areNotificationsEnabled()) return@post
-                val shown = Pill.show(c,o,sample.take(2))
+                val shown = DockStateManager.show(c,o,sample.take(2),sample.size)
                 val channel = alarmChannel(c,o,shown)
                 nm.notify(93, NotificationCompat.Builder(c,channel)
                     .setContentTitle("Practice alarm test").setSmallIcon(R.drawable.ic_reminder)
                     .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setTimeoutAfter(5000).setAutoCancel(true).setContentIntent(home(c)).build())
             } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
-                Pill.show(c,o,sample.take(2))
+                DockStateManager.show(c,o,sample.take(2),sample.size)
             } else settings("overlay")
         }
     }
@@ -73,6 +73,8 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         Handler(Looper.getMainLooper()).post {
             val snapshot = JSONObject(payload)
             val prefs = state(ctx)
+            if(snapshot.optBoolean("dockEnabled") && !JSONObject(prefs.getString("snapshot","{}")!!).optBoolean("dockEnabled"))
+                prefs.edit().remove("dockDismissed").apply()
             prefs.edit().putString("snapshot", payload).apply()
             val verified = snapshot.optLong("verifiedAt")
             if(verified>0) {
@@ -123,6 +125,7 @@ class ReminderWork(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when(intent.action) {
+            "dismissDock" -> { DockStateManager.dismiss(context);return }
             CHECK -> { deliverTest(context.applicationContext); return }
             CANCEL_CHECK -> { cancelTest(context.applicationContext); return }
         }
@@ -132,11 +135,10 @@ class ReminderReceiver : BroadcastReceiver() {
         if(action==Intent.ACTION_TIME_CHANGED || action==Intent.ACTION_TIMEZONE_CHANGED) {
             WorkManager.getInstance(context).cancelAllWorkByTag("practice-minute")
             prefs.edit().remove("ring").remove("shown").remove("requested").remove("verified").remove("backup").apply()
-            Pill.hideReminder()
             val nm=context.getSystemService(NotificationManager::class.java)
             listOf(91,92,94).forEach { nm.cancel(it) }
         }
-        if(action=="stop" || action.startsWith("snooze:")) Pill.hideReminder()
+        if(action=="stop" || action.startsWith("snooze:")) DockStateManager.expand(false)
         if (action == "stop") prefs.edit().putString("stop",day).apply()
         if (action.startsWith("snooze:")) {
             val mins = action.substringAfter(':').toLongOrNull() ?: return
@@ -183,7 +185,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         tomorrow.set(Calendar.MILLISECOND,0)
         o.put("end",tomorrow.timeInMillis)
         prefs.edit().putString("snapshot",o.toString()).remove("ring").remove("stop").remove("hidden").remove("shown").remove("verified").remove("requested").apply()
-        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hideReminder()
+        nm.cancel(91); nm.cancel(92); nm.cancel(94)
     }
     val end = o.getLong("end")
     val left = goals.filterNot { it.getBoolean("done") }
@@ -202,7 +204,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val enabled = listOf("notify","float","alarm").any { o.getBoolean(it) }
     val allowed = nm.areNotificationsEnabled()
     fun clear() {
-        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hideReminder()
+        nm.cancel(91); nm.cancel(92); nm.cancel(94)
     }
     fun at(m:Int):Long = (calendar.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
@@ -242,6 +244,12 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val from = at(o.optInt("quietStart"))
     val until = at(o.optInt("quietEnd"))
     val quiet = (from<until && now>=from && now<until) || (from>until && (now>=from || now<until))
+    val dockStart=at(Policy.dockMinute)
+    val wantsDock=o.optBoolean("dockEnabled",o.optBoolean("float")) && state(c).getString("dockDismissed","")!=day
+    val minute=calendar.get(Calendar.HOUR_OF_DAY)*60+calendar.get(Calendar.MINUTE)
+    DockStateManager.reconcileDock(c,o,goals.size,left,minute,skip || pause>now || quiet)
+    fun dockWake(time:Long)=if(wantsDock && now<dockStart && left.isNotEmpty() && !skip && pause<=dockStart)
+        minOf(time,dockStart) else time
     if (left.isEmpty() || skip || pause>now || now<times[0] || !enabled || !allowed || quiet) {
         clear()
         if (goals.isNotEmpty() && !o.getBoolean("vacation")) {
@@ -251,7 +259,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
                 quiet -> if(until>now) until else end
                 else -> times[0]
             }
-            arm(next, next<end)
+            arm(dockWake(next), dockWake(next)<end)
         }
         return
     }
@@ -271,7 +279,6 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         .setContentIntent(home(c)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setOngoing(false).setAutoCancel(true).setTimeoutAfter((next-now).coerceAtLeast(1))
     if(now<times[2]) {
-        Pill.hideReminder()
         nm.cancel(92)
         val evening = now>=times[1]
         val id = if(evening) 94 else 91
@@ -293,9 +300,10 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
         val ring = prefs.getLong("ring",0)
         if (!active) {
-            nm.cancel(92); Pill.hideReminder()
+            nm.cancel(92)
         } else if (Policy.shouldRing(now,times[2],end,ring,false,left.size)) {
-            val shown=Pill.show(c,o,left)
+            val shown=DockStateManager.visible && !DockStateManager.testing
+            if(shown)DockStateManager.expand(true)
             val alarm = notice(if(shown) alarmChannel(c,o,true) else alarmId)
                 .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setTimeoutAfter(minOf(20000L,end-now))
@@ -307,11 +315,10 @@ internal fun reconcile(c: Context, force: Boolean = false) {
             prefs.edit().putLong("ring",due).apply()
             next=minOf(next,due)
         } else {
-            Pill.update(left)
             if(ring>now) next=minOf(next,ring)
         }
     }
-    arm(next,true)
+    arm(dockWake(next),true)
 }
 
 private fun alarmChannel(c: Context, o: JSONObject, cardVisible: Boolean = false): String {
@@ -351,7 +358,7 @@ private fun cancelTest(c: Context) {
     c.getSystemService(AlarmManager::class.java).cancel(action(c,CHECK))
     c.getSystemService(NotificationManager::class.java).cancel(TEST_ID)
     testPrefs(c).edit().clear().apply()
-    Pill.hideTest()
+    DockStateManager.hideTest()
 }
 private fun planTest(c: Context, time: Long, round: Int) {
     testPrefs(c).edit().putLong("due",time).putInt("round",round).apply()
@@ -374,7 +381,7 @@ private fun deliverTest(c: Context) {
     }.isSuccess
     val sample = listOf(JSONObject().put("done",false).put("name","LeetCode").put("url","remainder://today"))
     settings.put("testLabel","Test $round/2")
-    val shown=Pill.show(c,settings,sample)
+    val shown=DockStateManager.show(c,settings,sample,sample.size)
     val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings,shown))
         .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
         .setContentTitle("Reminder test $round of 2").setSmallIcon(R.drawable.ic_reminder)

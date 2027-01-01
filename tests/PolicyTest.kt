@@ -4,6 +4,20 @@ fun main() {
     check(Policy.offset(400,160,8,0) == 8)
     check(Policy.offset(400,160,8,200) == 120)
     check(Policy.offset(400,160,8,400) == 232)
+    for (minute in 0..1440) {
+        check(Policy.dockActive(minute,1,true,false,false)==(minute in 1020..1439))
+        check(!Policy.dockActive(minute,0,true,false,false))
+        check(!Policy.dockActive(minute,3,true,false,true))
+        check(!Policy.dockActive(minute,2,false,false,false))
+        check(!Policy.dockActive(minute,5,true,true,false))
+    }
+    for (center in listOf(0,540,1080)) {
+        check(Policy.offset(1080,1080,20,center)==0)
+        for (width in 406..1080) {
+            val x=Policy.offset(1080,width,20,center)
+            check(x>=0 && x+width<=1080)
+        }
+    }
     val start = 1380L * 60000
     val end = 1440L * 60000
     check(Policy.shouldRing(start,start,end,0,false,1))

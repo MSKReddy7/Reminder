@@ -16,10 +16,10 @@ public class RemainderModule: Module {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
-        AsyncFunction("show") { (day: String, remaining: Int, done: Int, end: Double, names: String) async throws in
+        AsyncFunction("show") { (day: String, remaining: Int, done: Int, end: Double, names: String, urls: [String]) async throws in
             guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
             let expiry = Date(timeIntervalSince1970: end / 1000)
-            let state = Practice.ContentState(remaining: remaining, done: done, end: expiry, names: names)
+            let state = Practice.ContentState(remaining: remaining, done: done, end: expiry, names: names, urls: urls)
             let content = ActivityContent(state: state, staleDate: expiry)
             var found = false
             for activity in Activity<Practice>.activities {
@@ -30,8 +30,17 @@ public class RemainderModule: Module {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }
             }
-            if !found {
-                _ = try Activity.request(attributes: Practice(day: day), content: content, pushType: nil)
+            if !found && UserDefaults.standard.string(forKey: "dismissedDock") != day {
+                let activity = try Activity.request(attributes: Practice(day: day), content: content, pushType: nil)
+                Task {
+                    for await status in activity.activityStateUpdates {
+                        if status == .ended { break }
+                        if status == .dismissed {
+                            UserDefaults.standard.set(day, forKey: "dismissedDock")
+                            break
+                        }
+                    }
+                }
             }
         }
         AsyncFunction("alarm") { (timestamp: Double) async throws -> Bool in

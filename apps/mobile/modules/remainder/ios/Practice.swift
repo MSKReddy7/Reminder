@@ -7,6 +7,7 @@ struct Practice: ActivityAttributes {
         var done: Int
         var end: Date
         var names: String
+        var urls: [String]?
     }
     var day: String
 }
