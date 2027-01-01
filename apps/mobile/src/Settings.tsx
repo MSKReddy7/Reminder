@@ -48,7 +48,7 @@ import { shareAsync } from "expo-sharing";
 import { useFloatingDock } from "./useFloatingDock";
 import { clock, midnight } from "../../../packages/reminder-engine";
 import { useModel, erase, backup, type Options } from "./store";
-import { permission } from "./native";
+import { native, permission } from "./native";
 import { T, Page, Row, Section, Button, Field, useColors } from "./ui";
 const human = (m: number) =>
   [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, "0")).join(":");
@@ -87,7 +87,7 @@ export default function Settings() {
     [times, set] = useState(o.minutes.map(human)),
     [from, setFrom] = useState(human(o.quietStart)),
     [until, setUntil] = useState(human(o.quietEnd)),
-    [snooze, snoozes] = useState(o.snooze);
+    [intervals, setIntervals] = useState(o.intervals.map(String));
   function save(p: Partial<Options>) {
     m.save({ options: { ...useModel.getState().options, ...p } });
   }
@@ -153,6 +153,22 @@ export default function Settings() {
   React.useEffect(() => {
     if (live) void renderPreview(full.current)?.catch(() => setLive(false));
   }, [o]);
+  async function toggleIsland(enabled: boolean) {
+    try {
+      if (
+        enabled &&
+        Platform.OS === "android" &&
+        !(await dock?.requestPermission())
+      )
+        return Alert.alert(
+          "Allow display over other apps to enable the island",
+        );
+      if (!enabled && live) stopPreview();
+      save({ dockEnabled: enabled });
+    } catch (e) {
+      Alert.alert(String(e));
+    }
+  }
   function apply() {
     const minutes = times.map(
       (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)),
@@ -167,12 +183,12 @@ export default function Settings() {
       times.some(
         (x, i) =>
           !/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ||
-          minutes[i] <= (minutes[i - 1] ?? 0),
+          minutes[i] <= (minutes[i - 1] ?? -1),
       ) ||
-      !/^([1-9]\d?,){0,2}[1-9]\d?$/.test(snooze)
+      intervals.some((n) => !/^[1-9]\d{0,3}$/.test(n) || Number(n) > 1440)
     )
       return Alert.alert(
-        "Enter increasing HH:mm times and up to three snooze minutes separated by commas.",
+        "Use increasing 24-hour start times (HH:mm) and intervals of 1 to 1440 whole minutes.",
       );
     if (![from, until].every((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x)))
       return Alert.alert("Use HH:mm for quiet hours");
@@ -182,7 +198,7 @@ export default function Settings() {
     save({
       zone,
       minutes: minutes as Options["minutes"],
-      snooze,
+      intervals: intervals.map(Number) as Options["intervals"],
       quietStart,
       quietEnd,
     });
@@ -198,61 +214,98 @@ export default function Settings() {
       <Section
         title="Daily schedule"
         icon={Clock3}
-        subtitle={"Unfinished goals · Every minute"}
+        subtitle={o.minutes.map(human).join("  ·  ")}
       >
         <T color={c.dim}>
-          Unfinished goals are checked one at a time each minute. Completed
-          goals rest until the date changes in either direction. Android and site limits can delay checks. Clear the first
-          notification anytime. Evening reminders repeat every 30 minutes. Tap
-          outside the dock to collapse it. Alerts stop when all goals are
+          Each period ends when the next begins. The island ends at midnight.
+          Unfinished goals sync every minute. Alerts stop when all goals are
           complete.
         </T>
-        <Field label="Time zone" value={zone} set={tz} />
-        {(["notify", "float", "alarm"] as const).map((k, i) => (
-          <View key={k}>
+        {Platform.OS === "android" && (
+          <>
+            <T size={13} color={c.dim}>
+              Alarms repeat on the clock and ring until silenced or the period
+              ends. The island alarm also sounds while locked. Unlock to
+              minimize it or silence it here.
+            </T>
+            <Button
+              label="Silence current alarm"
+              on={() => native.silenceAlarm()}
+            />
+          </>
+        )}
+        {(["notify", "float", "dockEnabled"] as const).map((k, i) => (
+          <View
+            key={k}
+            style={{
+              gap: 10,
+              padding: 12,
+              backgroundColor: c.bg,
+              borderRadius: 16,
+            }}
+          >
             <Row>
               <View style={{ flex: 1 }}>
-                <T bold>
+                <T bold size={16}>
                   {
                     [
-                      "Clearable progress",
-                      "Every 30 minutes",
-                      "Alarm escalation",
+                      "1. Clearable notifications",
+                      "2. Alarm notifications",
+                      "3. Island only",
                     ][i]
                   }
                 </T>
               </View>
               <Switch
+                accessibilityLabel={
+                  [
+                    "Clearable notifications",
+                    "Alarm notifications",
+                    "Island only",
+                  ][i]
+                }
                 trackColor={{ true: c.green, false: c.line }}
                 value={o[k]}
                 onValueChange={async (v) => {
+                  if (k === "dockEnabled") return toggleIsland(v);
                   if (v && !(await permission()))
                     return Alert.alert(
-                      "Allow notifications in system settings",
+                      "Allow notifications in Settings → Permissions",
                     );
                   save({ [k]: v });
                 }}
               />
             </Row>
-            <Field
-              label="Start · HH:mm"
-              value={times[i]}
-              set={(v) => set(times.map((x, j) => (i === j ? v : x)))}
-            />
+            <T size={13} color={c.dim}>
+              {
+                [
+                  "Silent progress updates. Swipe to clear.",
+                  "Clear the notification to silence the current alarm.",
+                  "No notifications. The island expands and rings. Minimize it to silence this alarm.",
+                ][i]
+              }
+            </T>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Field
+                  label="Start · HH:mm"
+                  value={times[i]}
+                  set={(v) => set(times.map((x, j) => (i === j ? v : x)))}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field
+                  label="Every · minutes"
+                  value={intervals[i]}
+                  set={(v) =>
+                    setIntervals(intervals.map((x, j) => (i === j ? v : x)))
+                  }
+                />
+              </View>
+            </View>
           </View>
         ))}
-        <Row>
-          <T>Alarm repeat · {o.repeat ? o.repeat + " min" : "Once"}</T>
-          {[0, 5, 10, 15].map((n) => (
-            <Button
-              key={n}
-              active={o.repeat === n}
-              label={n ? String(n) : "Once"}
-              on={() => save({ repeat: n })}
-            />
-          ))}
-        </Row>
-        <Field label="Android snooze minutes" value={snooze} set={snoozes} />
+        <Field label="Time zone" value={zone} set={tz} />
         <Field label="Quiet hours from · HH:mm" value={from} set={setFrom} />
         <Field
           label="Until · same time disables quiet hours"
@@ -260,11 +313,6 @@ export default function Settings() {
           set={setUntil}
         />
         <Button label="Save schedule" active on={apply} />
-        <T color={c.dim}>
-          Tap outside the panel to minimize it. Snooze or stop tonight from the
-          alarm notification. Locked screens use notifications. Sound and
-          vibration follow the system channel.
-        </T>
       </Section>
       <Section
         title="Rest days"
@@ -305,9 +353,7 @@ export default function Settings() {
         title="Floating dock"
         icon={PanelsTopLeft}
         subtitle={
-          o.dockEnabled
-            ? human(Number(o.dockStyle.start ?? 1020)) + " – midnight · Enabled"
-            : "Off"
+          o.dockEnabled ? human(o.minutes[2]) + " – midnight · Enabled" : "Off"
         }
       >
         <Row>
@@ -319,31 +365,12 @@ export default function Settings() {
           <Switch
             value={o.dockEnabled}
             trackColor={{ true: c.green, false: c.line }}
-            onValueChange={async (enabled) => {
-              try {
-                if (
-                  enabled &&
-                  Platform.OS === "android" &&
-                  !(await dock?.requestPermission())
-                )
-                  return Alert.alert(
-                    "Allow display over other apps to enable the dock",
-                  );
-                if (!enabled) {
-                  setLive(false);
-                  await dock?.endPreview();
-                }
-                save({ dockEnabled: enabled });
-              } catch (e) {
-                Alert.alert(String(e));
-              }
-            }}
+            onValueChange={toggleIsland}
           />
         </Row>
         <T color={c.dim}>
-          Appears at {human(Number(o.dockStyle.start ?? 1020))} while goals are
-          pending. Tap the countdown to collapse.{" "}
-          {o.dockStyle.holdDismiss !== false && "Hold it to dismiss for today. "}
+          Appears at {human(o.minutes[2])} while goals are pending. Tap the
+          countdown to collapse. Turn it off here or in Daily schedule.
           Finishing every goal closes it automatically.
         </T>
         {Platform.OS === "android" && (
@@ -354,8 +381,8 @@ export default function Settings() {
               {live && <Button active label="End preview" on={stopPreview} />}
             </Row>
             <T color={c.dim} size={13}>
-              Preview uses sample progress for five minutes. Tap outside
-              to minimize the panel. Your real goals are unchanged.
+              Preview uses sample progress for five minutes. Tap outside to
+              minimize the panel. Your real goals are unchanged.
             </T>
             <DockEditor o={o} save={save} />
             <Row>

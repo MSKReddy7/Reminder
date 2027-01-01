@@ -10,22 +10,24 @@ internal object Policy {
     fun slideHeight(progress:Float)=smoothStep((progress-.12f)/.88f)
     fun slideOffset(height:Int,expandedHeight:Int)=.72f*(height-expandedHeight)
     fun dockTop(requested:Int,displayHeight:Int,dockHeight:Int)=requested.coerceIn(0,maxOf(0,displayHeight-dockHeight))
-    const val dockMinute=17*60
-    fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,dismissed:Boolean,start:Int=dockMinute)=
-        minute in start.coerceIn(0,1439) until 1440 && pending>0 && enabled && !paused && !dismissed
+    fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,start:Int)=
+        minute in start..1439 && pending>0 && enabled && !paused
 
-    const val interval = 300000L
-    const val halfHour = 1800000L
+    // Each period owns its start instant. Never repeat past its end.
+    data class Window(val period:Int,val slot:Long,val next:Long)
+    fun window(now:Long,starts:List<Long>,end:Long,intervals:List<Int>):Window {
+        if(now>=end)return Window(-1,0,end)
+        val period=starts.indexOfLast { it<=now }
+        if(period<0)return Window(-1,0,starts.first())
+        val start=starts[period]
+        val duration=intervals[period].coerceIn(1,1440)*60000L
+        val slot=start+((now-start)/duration)*duration
+        return Window(period,slot,minOf(slot+duration,starts.getOrNull(period+1)?:end))
+    }
+
     fun needsCheck(automatic:Int,pending:Int,dateCheck:Boolean,force:Boolean)=
         automatic>0 && (pending>0 || dateCheck || force)
     fun checkSlot(now: Long) = now / 60000L * 60000L
-    fun noticeSlot(now: Long, noon: Long, evening: Long, night: Long) = when {
-        now < noon -> 0L
-        now < evening -> noon
-        now < night -> evening + (now-evening)/halfHour*halfHour
-        else -> night + (now-night)/interval*interval
-    }
-
     // Measurements from the 576 px portrait Clock recording. Keep the same
     // scale in landscape using the short edge and center on the live cutout.
     class ClockBounds(private val shortEdge:Int) {
@@ -50,11 +52,5 @@ internal object Policy {
         val inset=margin.coerceIn(0,room/2)
         return (center-width/2).coerceIn(inset,room-inset)
     }
-
-    fun nextRing(now: Long, minutes: Long, end: Long): Long =
-        if (minutes <= 0) end else minOf(end, now + minutes * 60000L)
-
-    fun shouldRing(now: Long, start: Long, end: Long, deferred: Long, stopped: Boolean, pending: Int): Boolean =
-        pending > 0 && !stopped && now >= start && now >= deferred && now < end
 
 }

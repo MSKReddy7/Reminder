@@ -114,7 +114,11 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
   restore(JSON.stringify(saved));
   assert.equal(backup().rows.length, 1);
   assert.equal(useModel.getState().archive.length, 2);
-  assert.equal(useModel.getState().options.alarm, false);
+  assert.equal(useModel.getState().options.dockEnabled, false);
+  assert.equal(useModel.getState().options.float, false);
+  assert.equal(useModel.getState().options.notify, false);
+  assert.deepEqual(useModel.getState().options.minutes, [720, 1050, 1380]);
+  assert.deepEqual(useModel.getState().options.intervals, [60, 60, 10]);
   // The mobile store must not replace good evidence or show a false limit on a cached poll.
   let at = now + 86400000 + 1000;
   time.mock.mockImplementation(() => at);

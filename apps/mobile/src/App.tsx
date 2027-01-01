@@ -242,16 +242,16 @@ function Today({ navigation }: any) {
     ? "Paused"
     : !pending.length
       ? "All clear"
-      : !o.notify && !o.alarm && !o.float
+      : !o.notify && !o.dockEnabled && !o.float
         ? "Off"
         : quiet(minute, o.quietStart, o.quietEnd)
           ? "Quiet hours"
-          : plan.level >= 3 && o.alarm
-            ? "Alarm"
+          : plan.level >= 3 && o.dockEnabled
+            ? "Island · " + o.intervals[2] + " min"
             : plan.level === 2 && o.float
-              ? "Every 30 min"
+              ? "Alarm · " + o.intervals[1] + " min"
               : plan.level === 1 && o.notify
-                ? "On"
+                ? "Every " + o.intervals[0] + " min"
                 : "Resting";
   const refresh = () => {
     void refreshSelected(true).catch(() => {});

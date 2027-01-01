@@ -25,11 +25,10 @@ fun main() {
     check(Policy.offset(400,160,8,200) == 120)
     check(Policy.offset(400,160,8,400) == 232)
     for (minute in 0..1440) {
-        check(Policy.dockActive(minute,1,true,false,false)==(minute in 1020..1439))
-        check(!Policy.dockActive(minute,0,true,false,false))
-        check(!Policy.dockActive(minute,3,true,false,true))
-        check(!Policy.dockActive(minute,2,false,false,false))
-        check(!Policy.dockActive(minute,5,true,true,false))
+        check(Policy.dockActive(minute,1,true,false,1380)==(minute in 1380..1439))
+        check(!Policy.dockActive(minute,0,true,false,1380))
+        check(!Policy.dockActive(minute,2,false,false,1380))
+        check(!Policy.dockActive(minute,5,true,true,1380))
     }
     for (center in listOf(0,540,1080)) {
         check(Policy.offset(1080,1080,20,center)==0)
@@ -38,38 +37,41 @@ fun main() {
             check(x>=0 && x+width<=1080)
         }
     }
-    check(Policy.dockActive(600,1,true,false,false,600))
-    check(!Policy.dockActive(599,1,true,false,false,600))
+    check(Policy.dockActive(600,1,true,false,600))
+    check(!Policy.dockActive(599,1,true,false,600))
     val clock=Policy.clockBounds(1080,2408)
     check(clock.width==398 && clock.height==96 && clock.top==17)
     check(clock.side==11 && clock.panelHeight==266)
     check(Policy.clockBounds(2408,1080).width==clock.width)
     check(Policy.offset(1080,clock.width,20,540)==341)
     check(Policy.offset(1080,1080-2*clock.side,clock.side,540)==11)
-    val start = 1380L * 60000
-    val end = 1440L * 60000
-    check(Policy.shouldRing(start,start,end,0,false,1))
-    check(!Policy.shouldRing(start,start,end,0,true,1))
-    check(!Policy.shouldRing(start,start,end,0,false,0))
-    for (n in listOf(5L,10L,15L)) {
-        val snooze = Policy.nextRing(start,n,end)
-        check(!Policy.shouldRing(snooze-1,start,end,snooze,false,2))
-        check(Policy.shouldRing(snooze,start,end,snooze,false,2))
-    }
-    check(Policy.nextRing(end-1000,15,end)==end)
-    check(!Policy.shouldRing(end,start,end,0,false,1))
-    val noon=720L*60000
-    val evening=1080L*60000
+    val starts=listOf(720L,1050L,1380L).map{it*60000L}
+    val intervals=listOf(60,60,10)
+    val end=1440L*60000
+    val seen=mutableSetOf<Int>()
     for(m in 0 until 1440) {
         val now=m*60000L+59999
         check(Policy.checkSlot(now)==m*60000L)
+        val w=Policy.window(now,starts,end,intervals)
         val expected=when {
-            m<720 -> 0
-            m<1080 -> 720
-            m<1380 -> m/30*30
-            else -> m/5*5
+            m<720 -> -1
+            m<1050 -> 0
+            m<1380 -> 1
+            else -> 2
         }
-        check(Policy.noticeSlot(now,noon,evening,start)==expected*60000L)
+        check(w.period==expected)
+        check(w.next>now && w.next<=end)
+        if(expected>=0){
+            check(w.slot<=now && w.slot>=starts[expected])
+            seen.add((w.slot/60000).toInt())
+            check(w.next<= (starts.getOrNull(expected+1)?:end))
+        }
     }
+    check(seen.toList()==listOf(720,780,840,900,960,1020,1050,1110,1170,1230,1290,1350,1380,1390,1400,1410,1420,1430))
+    check(Policy.window(end,starts,end,intervals).period==-1)
+    val custom=listOf(0L,37L,61L).map{it*60000}
+    check(Policy.window(36*60000L,custom,end,listOf(7,15,20)).next==37*60000L)
+    check(Policy.window(60*60000L,custom,end,listOf(7,15,20)).slot==52*60000L)
+    check(Policy.window(61*60000L,custom,end,listOf(7,15,20)).next==81*60000L)
     println("Android policy checks passed")
 }

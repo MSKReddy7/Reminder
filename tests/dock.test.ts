@@ -18,7 +18,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
   );
   assert.deepEqual(
     styleSchema.parse({
-      start: 1020,
+      collapseSec: 30,
       outside: false,
       pillX: 0,
       miniY: -6,
@@ -26,7 +26,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
       account: "excluded",
     }),
     {
-      start: 1020,
+      collapseSec: 30,
       outside: false,
       pillX: 0,
       miniY: -6,
@@ -34,7 +34,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
     },
   );
   for (const invalid of [
-    { start: 1440 },
+    { collapseSec: 601 },
     { pillColor: "invalid" },
     { timerSize: -1 },
     { outside: 1 },
@@ -131,9 +131,8 @@ test("fresh installs use the supplied island configuration", () => {
       reverse: false,
       font: "Medium",
       timerColor: "#FFFFFF",
-      holdDismiss: false,
       miniSize: 34,
-      miniX: 10
+      miniX: 10,
     },
   });
 });

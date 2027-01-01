@@ -2,8 +2,6 @@ package app.theremainder.mobile
 
 import android.app.*
 import android.content.*
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
@@ -29,8 +27,6 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         Handler(Looper.getMainLooper()).post {
             val snapshot = JSONObject(payload)
             val prefs = state(ctx)
-            if(snapshot.optBoolean("dockEnabled") && !JSONObject(prefs.getString("snapshot","{}")!!).optBoolean("dockEnabled"))
-                prefs.edit().remove("dockDismissed").apply()
             prefs.edit().putString("snapshot", payload).apply()
             val verified = snapshot.optLong("verifiedAt")
             if(verified>0) {
@@ -43,6 +39,14 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
                 prefs.edit().putBoolean("timerMigrated",true).apply()
             }
             reconcile(ctx.applicationContext)
+        }
+    }
+
+    @ReactMethod fun silenceAlarm() {
+        Handler(Looper.getMainLooper()).post {
+            ReminderSound.stop()
+            ctx.getSystemService(NotificationManager::class.java).cancel(94)
+            DockStateManager.expand(false)
         }
     }
 
@@ -92,26 +96,23 @@ class ReminderWork(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when(intent.action) {
-            "dismissDock" -> { DockStateManager.dismiss(context);return }
-        }
         val prefs = state(context)
-        val day = JSONObject(prefs.getString("snapshot","{}")!!).optString("day")
         val action = intent.action.orEmpty()
+        if(action.startsWith("clear:")){
+            val key=action.removePrefix("clear:")
+            if(prefs.getString("occurrence",null)==key){
+                ReminderSound.stopIf(key)
+                context.getSystemService(NotificationManager::class.java).cancel(94)
+            }
+            return
+        }
         if(action==Intent.ACTION_TIME_CHANGED || action==Intent.ACTION_TIMEZONE_CHANGED) {
+            ReminderSound.stop()
             WorkManager.getInstance(context).cancelAllWorkByTag("practice-minute")
-            prefs.edit().remove("ring").remove("shown").remove("requested").remove("verified").remove("backup").apply()
+            prefs.edit().putString("occurrence","time-change").remove("requested").remove("verified").remove("backup").apply()
             val nm=context.getSystemService(NotificationManager::class.java)
             listOf(91,92,94).forEach { nm.cancel(it) }
         }
-        if(action=="stop" || action.startsWith("snooze:")) DockStateManager.expand(false)
-        if (action == "stop") prefs.edit().putString("stop",day).apply()
-        if (action.startsWith("snooze:")) {
-            val mins = action.substringAfter(':').toLongOrNull() ?: return
-            prefs.edit().putLong("ring", Policy.nextRing(System.currentTimeMillis(),mins,JSONObject(prefs.getString("snapshot","{}")!!).optLong("end"))).apply()
-        }
-        if (action == "stop" || action.startsWith("snooze:")) context.getSystemService(NotificationManager::class.java).cancel(92)
-        if(action=="dismiss") context.getSystemService(NotificationManager::class.java).cancel(94)
         reconcile(context.applicationContext,action=="refresh")
     }
 }
@@ -167,7 +168,6 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,tick)
     }
-    val enabled = listOf("notify","float","alarm").any { o.getBoolean(it) }
     val allowed = nm.areNotificationsEnabled()
     fun clear() {
         nm.cancel(91); nm.cancel(92); nm.cancel(94)
@@ -175,6 +175,8 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     fun at(m:Int):Long = (calendar.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
     }.timeInMillis
+    if(!o.has("intervals") && o.getJSONArray("minutes").toString()=="[720,1080,1380]")
+        o.getJSONArray("minutes").put(1,1050)
     val times = (0..2).map { i -> at(o.getJSONArray("minutes").getInt(i)) }
     // Only unfinished automatic goals need minute jobs. Recheck every source on a new date.
     val work = WorkManager.getInstance(c)
@@ -212,109 +214,89 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val from = at(o.optInt("quietStart"))
     val until = at(o.optInt("quietEnd"))
     val quiet = (from<until && now>=from && now<until) || (from>until && (now>=from || now<until))
-    val dockPrefs=o.optJSONObject("dockStyle")
-    val dockStart=at((dockPrefs?.optInt("start",Policy.dockMinute)?:Policy.dockMinute).coerceIn(0,1439))
-    val wantsDock=o.optBoolean("dockEnabled",o.optBoolean("float")) && state(c).getString("dockDismissed","")!=day
     val minute=calendar.get(Calendar.HOUR_OF_DAY)*60+calendar.get(Calendar.MINUTE)
+    val islandStart=o.getJSONArray("minutes").getInt(2)
+    val pending=left.isNotEmpty() && !skip && pause<=now && !quiet
+    val island=pending && minute>=islandStart && o.optBoolean("dockEnabled")
     DockStateManager.reconcileDock(c,o,goals.size,left,minute,skip || pause>now || quiet)
-    fun dockWake(time:Long)=if(wantsDock && now<dockStart && left.isNotEmpty() && !skip && pause<=dockStart)
-        minOf(time,dockStart) else time
-    if (left.isEmpty() || skip || pause>now || now<times[0] || !enabled || !allowed || quiet) {
+    val intervals=(0..2).map { i -> o.optJSONArray("intervals")?.optInt(i) ?: if(i==2)10 else 60 }
+    val window=Policy.window(now,times,end,intervals)
+    val period=window.period
+    // Each alert has a stable identity. Reconciliation must never revive a cleared slot.
+    val key="$period/${window.slot}"
+    val previous=prefs.getString("occurrence",null)
+    // A new install or upgrade in the middle of a period joins at the next scheduled ring.
+    if(previous==null && period>=0 && now-window.slot>=60000L)
+        prefs.edit().putString("occurrence",key).apply()
+    val fresh=previous!=key && (previous!=null || now-window.slot<60000L)
+    val periodEnd=times.getOrNull(period+1)?:end
+    val limit=if(from!=until && from>now)minOf(periodEnd,from) else periodEnd
+    nm.cancel(92)
+    if(!pending || period<0){
         clear()
-        if (goals.isNotEmpty() && (!o.getBoolean("vacation") || automatic.isNotEmpty())) {
-            val next = when {
-                left.isEmpty() || skip || !enabled || !allowed -> end
-                pause>now -> minOf(end,maxOf(pause,times[0]))
-                quiet -> if(until>now) until else end
-                else -> times[0]
+        ReminderSound.stop()
+        if(goals.isNotEmpty()){
+            val next=when{
+                left.isEmpty() || skip -> end
+                pause>now -> minOf(end,pause)
+                quiet -> if(until>now)minOf(end,until) else end
+                else -> window.next
             }
-            arm(dockWake(next), dockWake(next)<end || automatic.isNotEmpty())
+            arm(next,true)
         }
         return
     }
-    val slot = Policy.noticeSlot(now,times[0],times[1],times[2])
-    var next = when {
-        now<times[1] -> times[1]
-        now<times[2] -> minOf(slot+Policy.halfHour,times[2])
-        else -> end
+    arm(minOf(window.next,limit),true)
+    if(period==2){
+        // No notification channels or notification permission are needed for the island.
+        nm.cancel(91);nm.cancel(94)
+        if(!island){ ReminderSound.stop();return }
+        if(fresh){
+            prefs.edit().putString("occurrence",key).apply()
+            ReminderSound.start(c,key,true,o.optBoolean("vibrate"),limit)
+        }
+        if(ReminderSound.ringingIsland && !DockStateManager.testing && !DockStateManager.expanded)
+            DockStateManager.expand(true)
+        return
     }
-    if(from!=until && from>now) next=minOf(next,from)
-    val alarmId=alarmChannel(c,o)
-    val names = left.joinToString { it.getString("name") }
-    val done = goals.size-left.size
-    fun notice(channel:String) = NotificationCompat.Builder(c,channel)
-        .setSmallIcon(R.drawable.ic_reminder).setContentTitle("$done of ${goals.size} complete · ${left.size} remaining")
+
+    val loud=period==1
+    val id=if(loud)94 else 91
+    nm.cancel(if(loud)91 else 94)
+    if(!allowed || !o.optBoolean(if(loud)"float" else "notify")){
+        nm.cancel(id)
+        ReminderSound.stop()
+        return
+    }
+    val channel=if(loud)"scheduled-alarms" else "progress"
+    if(Build.VERSION.SDK_INT>=26){
+        nm.createNotificationChannel(NotificationChannel(channel,if(loud)"Alarm reminders" else "Daily progress",
+            if(loud)NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null,null)
+                enableVibration(false)
+            })
+        if(nm.getNotificationChannel(channel)?.importance==NotificationManager.IMPORTANCE_NONE){
+            ReminderSound.stop();return
+        }
+    }
+    val names=left.joinToString { it.getString("name") }
+    val done=goals.size-left.size
+    if(!loud)ReminderSound.stop()
+    if(!fresh && (prefs.getString("names","")==names || nm.activeNotifications.none { it.id==id }))return
+    val notice=NotificationCompat.Builder(c,channel)
+        .setSmallIcon(R.drawable.ic_reminder)
+        .setContentTitle("$done of ${goals.size} complete · ${left.size} remaining")
         .setContentText(names).setStyle(NotificationCompat.BigTextStyle().bigText(names))
         .setContentIntent(home(c)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setOngoing(false).setAutoCancel(true).setTimeoutAfter((next-now).coerceAtLeast(1))
-    if(now<times[2]) {
-        nm.cancel(92)
-        val evening = now>=times[1]
-        val id = if(evening) 94 else 91
-        nm.cancel(if(evening) 91 else 94)
-        if(!o.getBoolean(if(evening) "float" else "notify")) nm.cancel(id)
-        else {
-            val fresh=prefs.getLong("shown",0)!=slot
-            // Update an existing notice in place, never recreate one the user cleared.
-            if(fresh || (prefs.getString("names","")!=names && nm.activeNotifications.any { it.id==id })) {
-                val n=notice(if(evening) "evening" else "progress")
-                    .setOnlyAlertOnce(!fresh).setProgress(goals.size,done,false)
-                    .addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh"))
-                nm.notify(id,n.build())
-                prefs.edit().putLong("shown",slot).putString("names",names).apply()
-            }
-        }
-    } else {
-        nm.cancel(91); nm.cancel(94)
-        val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
-        val ring = prefs.getLong("ring",0)
-        if (!active) {
-            nm.cancel(92)
-        } else if (Policy.shouldRing(now,times[2],end,ring,false,left.size)) {
-            val shown=DockStateManager.visible && !DockStateManager.testing
-            if(shown && dockPrefs?.optBoolean("alarmExpand",true)!=false)DockStateManager.expand(true)
-            val alarm = notice(if(shown) alarmChannel(c,o,true) else alarmId)
-                .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setTimeoutAfter(minOf(20000L,end-now))
-                .setContentIntent(openGoal(c,left.first())).addAction(0,"Stop tonight",action(c,"stop"))
-            o.getString("snooze").split(",").take(2).forEach { alarm.addAction(0,"$it min",action(c,"snooze:$it")) }
-            nm.notify(92,alarm.build())
-            val repeat = o.getLong("repeat")
-            val due = if(repeat==5L) minOf(end,slot+Policy.interval) else Policy.nextRing(now,repeat,end)
-            prefs.edit().putLong("ring",due).apply()
-            next=minOf(next,due)
-        } else {
-            if(ring>now) next=minOf(next,ring)
-        }
-    }
-    arm(dockWake(next),true)
-}
-
-private fun alarmChannel(c: Context, o: JSONObject, cardVisible: Boolean = false): String {
-    val nm=c.getSystemService(NotificationManager::class.java)
-    val channel=if(o.getBoolean("vibrate")) "alarm-vibration" else "alarm"
-    if(Build.VERSION.SDK_INT>=26) {
-        nm.createNotificationChannel(NotificationChannel("evening","Evening check-in",NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null,null)
-            enableVibration(false)
-        })
-        nm.createNotificationChannel(NotificationChannel("progress","Daily progress",NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(channel,"Practice alarm" + if(o.getBoolean("vibrate")) " + vibration" else "",NotificationManager.IMPORTANCE_HIGH).apply {
-            enableVibration(o.getBoolean("vibrate"))
-            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
-        })
-        // The card already supplies the visual alert. A heads-up notification would obscure it.
-        val base=nm.getNotificationChannel(channel)
-        if(cardVisible && base!=null && base.importance>NotificationManager.IMPORTANCE_DEFAULT && base.sound!=null) {
-            val cardId="$channel-card"
-            nm.createNotificationChannel(NotificationChannel(cardId,
-                "Expanded reminder" + if(o.getBoolean("vibrate")) " + vibration" else "",
-                NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    enableVibration(base.shouldVibrate())
-                    setSound(base.sound,base.audioAttributes)
-                })
-            return cardId
-        }
-    }
-    return channel
+        .setSilent(true).setOngoing(false).setAutoCancel(true)
+        .setTimeoutAfter((periodEnd-now).coerceAtLeast(1))
+        .setOnlyAlertOnce(!fresh).setProgress(goals.size,done,false)
+        .addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh"))
+    if(loud)notice.setDeleteIntent(action(c,"clear:$key"))
+        .addAction(0,"Silence",action(c,"clear:$key"))
+    try {
+        nm.notify(id,notice.build())
+    }catch(_:SecurityException){ReminderSound.stop();return}
+    prefs.edit().putString("occurrence",key).putString("names",names).apply()
+    if(fresh && loud)ReminderSound.start(c,key,false,o.optBoolean("vibrate"),limit)
 }

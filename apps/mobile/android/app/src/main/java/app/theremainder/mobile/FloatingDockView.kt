@@ -63,7 +63,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private fun resetTimeout(){
         removeCallbacks(collapseLater)
         val seconds=style.optLong("collapseSec",30)
-        if(expanded && seconds>0 && !editor)postDelayed(collapseLater,seconds*1000)
+        if(expanded && seconds>0 && !editor && !ReminderSound.ringingIsland)postDelayed(collapseLater,seconds*1000)
     }
     private fun formatTime(seconds:Long,format:String):String {
         val hours=seconds/3600
@@ -157,7 +157,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private var edgeInset=0
     private var radius=0
     private var blur=0
-    private val collapseLater=Runnable {expand(false)}
+    private val collapseLater=Runnable {if(!ReminderSound.ringingIsland)expand(false)}
     private val endTest=Runnable {DockStateManager.hideTest()}
     private val tick=object:Runnable {
         override fun run(){
@@ -177,9 +177,6 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         pill.addView(mini)
         pill.setOnClickListener{expand(true)}
         timer.setOnClickListener{expand(false)}
-        timer.setOnLongClickListener{
-            if(style.optBoolean("holdDismiss",true)){DockStateManager.dismiss(context);true}else false
-        }
         icons.setOnClickListener { expand(false) }
         panel.addView(timer)
         panel.addView(scroll)
@@ -353,7 +350,8 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun expand(full:Boolean){
         if(disposed || closing)return
-        if(expanded==full)return
+        if(!full && !testing)ReminderSound.stopIsland()
+        if(expanded==full){if(full)resetTimeout();return}
         expanded=full
         resetTimeout()
         motion.resize(fraction,if(full)1f else 0f){frame(it)}

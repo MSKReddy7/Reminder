@@ -28,7 +28,7 @@ const config = z.object({
       }
     }),
   minutes: z
-    .array(z.int().min(1).max(1439))
+    .array(z.int().min(0).max(1439))
     .length(3)
     .refine(([a, b, c]) => a < b && b < c),
 });

@@ -24,6 +24,7 @@ internal object DockStateManager {
                 Intent.ACTION_USER_PRESENT,Intent.ACTION_SCREEN_ON -> if(unlocked(c)){
                     view?.visibility=View.VISIBLE
                     view?.arrange()
+                    reconcile(c)
                 }
                 Intent.ACTION_CONFIGURATION_CHANGED -> view?.post { view?.arrange() }
             }
@@ -71,12 +72,6 @@ internal object DockStateManager {
                     if(!granted){ FloatingDockModule.emit("permissionChanged",false);remove() }
                 }
                 fresh.present()
-                if(!test && !explicit && data.optJSONObject("dockStyle")?.optBoolean("openFirst")==true)fresh.postDelayed({if(view===fresh)fresh.expand(true)},300)
-                if(test && !explicit)fresh.postDelayed({if(view===fresh)fresh.expand(true)},400)
-                fresh.postDelayed({
-                    if(view===fresh && fresh.isShown && !fresh.closing)
-                        FloatingDockService.start(ctx)
-                },300)
                 true
             }.getOrElse { android.util.Log.e("FloatingDock","Unable to attach",it);remove();false }
         }
@@ -90,18 +85,12 @@ internal object DockStateManager {
             if(!DockPermissionManager.allowed(c))remove()
             return
         }
-        val dismissed=state(c).getString("dockDismissed","")==data.optString("day")
-        val eligible=Policy.dockActive(minute,left.size,data.optBoolean("dockEnabled",data.optBoolean("float")),paused,dismissed,data.optJSONObject("dockStyle")?.optInt("start",Policy.dockMinute)?:Policy.dockMinute)
+        val eligible=Policy.dockActive(minute,left.size,data.optBoolean("dockEnabled"),paused,data.getJSONArray("minutes").getInt(2))
         if(!eligible || !DockPermissionManager.allowed(c)) close(left.isEmpty() && total>0)
         else show(c,data,left,total)
     }
-    fun dismiss(c:Context){
-        if(!testing){
-            val snapshot=JSONObject(state(c).getString("snapshot","{}")!!)
-            state(c).edit().putString("dockDismissed",snapshot.optString("day")).apply()
-        }
-        FloatingDockModule.emit("dockDismissed")
-        close()
+    fun hideManual(){
+        if(testing || manual)close() else expand(false)
     }
     fun hideTest(){if(testing)close()}
     fun close(complete:Boolean=false){
@@ -123,6 +112,5 @@ internal object DockStateManager {
         unwatch?.invoke();unwatch=null
         runCatching { c.unregisterReceiver(screen) }
         old.dispose()
-        c.stopService(Intent(c,FloatingDockService::class.java))
     }
 }

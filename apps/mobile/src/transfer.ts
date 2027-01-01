@@ -1,3 +1,4 @@
+import { defaultIntervals } from "../../../packages/shared-types";
 import { styleSchema } from "./dockSpec";
 import { z } from "zod";
 import { adapter, catalog, rules } from "../../../packages/platform-adapters";
@@ -64,7 +65,8 @@ const event = z.object({
   accuracy: z.number().optional(),
   seconds: z.number().optional(),
 });
-const minute = z.int().min(1).max(1439);
+const minute = z.int().min(0).max(1439);
+const interval = z.int().min(1).max(1440);
 export const profileSeed = z.array(
   z.object({
     account: account.and(z.object({ checked: timestamp.optional() })),
@@ -85,10 +87,8 @@ const options = z.object({
   theme: str,
   notify: z.boolean(),
   float: z.boolean(),
-  alarm: z.boolean(),
+  intervals: z.tuple([interval, interval, interval]).default(defaultIntervals),
   vibrate: z.boolean(),
-  snooze: z.string().regex(/^([1-9]\d?,){0,2}[1-9]\d?$/),
-  repeat: z.int().min(0).max(60),
   quietStart: z.int().min(0).max(1439).default(0),
   quietEnd: z.int().min(0).max(1439).default(0),
   dockEnabled: z.boolean().default(false),

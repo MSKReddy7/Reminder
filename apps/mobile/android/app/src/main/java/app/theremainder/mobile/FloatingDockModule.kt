@@ -79,7 +79,7 @@ internal class FloatingDockModule(private val ctx:ReactApplicationContext):
         }
     }
     @ReactMethod fun endPreview(p:Promise)=ui(p){DockStateManager.hideTest()}
-    @ReactMethod fun hide(p:Promise)=ui(p){DockStateManager.dismiss(ctx)}
+    @ReactMethod fun hide(p:Promise)=ui(p){DockStateManager.hideManual()}
     @ReactMethod fun expand(p:Promise)=ui(p){DockStateManager.expand(true)}
     @ReactMethod fun collapse(p:Promise)=ui(p){DockStateManager.expand(false)}
     @ReactMethod fun updateProgress(data:ReadableMap,p:Promise)=ui(p){DockStateManager.progress(goals(JSONObject(data.toHashMap())))}

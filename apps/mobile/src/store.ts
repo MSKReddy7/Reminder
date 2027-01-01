@@ -19,6 +19,7 @@ import { snapshot, remote, sessionSchema, profileSeed } from "./transfer";
 import { clock, progress, daysBack } from "../../../packages/reminder-engine";
 import {
   defaults,
+  defaultIntervals,
   zone,
   type Account,
   type Evidence,
@@ -35,12 +36,10 @@ export const initial = {
   zone,
   minutes: defaults,
   theme: "AMOLED",
-  notify: false,
-  float: false,
-  alarm: false,
+  notify: true,
+  float: true,
+  intervals: defaultIntervals,
   vibrate: true,
-  snooze: "5,10,15",
-  repeat: 5,
   quietStart: 0,
   quietEnd: 0,
   ...islandDefaults,
@@ -136,16 +135,18 @@ data.accounts = autoAccounts(data.accounts);
 if (preset && !kv.getBoolean("noonScheduleV1")) {
   data.options = {
     ...data.options,
-    minutes: [720, 1080, 1380],
+    minutes: defaults,
     notify: true,
     float: true,
     dockEnabled: true,
-    alarm: true,
-    repeat: 5,
   };
   kv.set("noonScheduleV1", true);
 }
 data.options.dockEnabled ??= data.options.float;
+if (!data.options.intervals) {
+  data.options.intervals = defaultIntervals;
+  if (data.options.minutes.join() === "720,1080,1380") data.options.minutes = defaults;
+}
 kv.set("model", JSON.stringify(data));
 export const useModel = create<Model>((set, get) => ({
   ...data,
@@ -424,7 +425,6 @@ export function restore(json: string) {
     options: {
       ...value.options,
       dockEnabled: false,
-      alarm: false,
       notify: false,
       float: false,
     },

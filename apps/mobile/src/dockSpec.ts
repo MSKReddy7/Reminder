@@ -94,13 +94,9 @@ export const controls = {
   blurPx: ["Motion", "Transition blur", 22, 0, 70],
   easing: ["Motion", "Transition", "Slide", ["Slide", "Clock", "Smooth", "Linear"]],
   pulse: ["Motion", "Pulse on progress", true],
-  start: ["Behavior", "Start time", 1020, 0, 1439, "time"],
   collapseSec: ["Behavior", "Auto-collapse", 30, 0, 600, "sec"],
   outside: ["Behavior", "Collapse on outside touch", true],
-  openFirst: ["Behavior", "Start expanded", false],
-  alarmExpand: ["Behavior", "Expand with alarm", true],
   launch: ["Behavior", "Open platform on tap", true],
-  holdDismiss: ["Behavior", "Hold time to dismiss", true],
 } as const satisfies Record<string, Numeric | Choice | Toggle | Color>;
 export type Key = keyof typeof controls;
 export type Style = Partial<Record<Key, number | string | boolean>>;
@@ -144,7 +140,6 @@ export const islandPreset = styleSchema.parse({
   reverse: false,
   font: "Medium",
   timerColor: "#FFFFFF",
-  holdDismiss: false,
   miniSize: 34,
   miniX: 10,
 });

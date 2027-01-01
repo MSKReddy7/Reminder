@@ -38,7 +38,7 @@ export function schedule(payload: string) {
       const minute = clock(Date.now(), o.zone).minute;
       if (
         o.dockEnabled &&
-        minute >= Number(o.dockStyle?.start ?? 17 * 60) &&
+        minute >= o.minutes[2] &&
         !quiet(minute, o.quietStart, o.quietEnd)
       )
         await apple
@@ -55,33 +55,30 @@ export function schedule(payload: string) {
           )
           .catch(() => {});
       else await apple?.end();
-      if (!o.alarm || quiet(o.minutes[2], o.quietStart, o.quietEnd))
-        await apple?.alarm(0);
       const now = Date.now();
-      for (const [i, m] of o.minutes.entries()) {
-        if (
-          ![o.notify, o.float, o.alarm][i] ||
-          quiet(m, o.quietStart, o.quietEnd)
-        )
-          continue;
-        let at = now - (now % 60000);
-        if (clock(at, o.zone).minute >= m) continue;
-        while (at < o.end && clock(at, o.zone).minute < m) at += 60000;
-        if (
-          i === 2 &&
-          at < o.end &&
-          (await apple?.alarm(at).catch(() => false))
-        )
-          continue;
-        if (at < o.end)
-          await N.scheduleNotificationAsync({
-            content: {
-              title: pending.length + " goals remaining",
-              body: pending.map((a) => a.name).join(", "),
-              sound: i === 2 ? "default" : false,
-            },
-            trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: at },
-          });
+      const start = now - (now % 60000);
+      let count = 0;
+      await apple?.alarm(0);
+      if (minute >= o.minutes[2]) await N.dismissAllNotificationsAsync();
+      for (let at = start + 60000; at < o.end; at += 60000) {
+        const m = clock(at, o.zone).minute;
+        if (m < o.minutes[0] || quiet(m, o.quietStart, o.quietEnd)) continue;
+        const i = m >= o.minutes[2] ? 2 : m >= o.minutes[1] ? 1 : 0;
+        if ((m - o.minutes[i]) % o.intervals[i] !== 0) continue;
+        if (i === 2) {
+          if (o.dockEnabled) await apple?.alarm(at).catch(() => false);
+          break;
+        }
+        if (!(i ? o.float : o.notify) || count >= 60) continue;
+        count++;
+        await N.scheduleNotificationAsync({
+          content: {
+            title: pending.length + " goals remaining",
+            body: pending.map((a) => a.name).join(", "),
+            sound: i === 1 ? "default" : false,
+          },
+          trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: at },
+        });
       }
     });
   return work;

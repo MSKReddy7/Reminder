@@ -310,7 +310,7 @@ export default function DockEditor({
           )}
           {page === "Behavior" && (
             <T size={13} color={c.dim}>
-              Use 24-hour time. The dock ends at midnight or completion. Set
+              The island ends at midnight or completion. Set
               auto-collapse to 0 to keep it open. Outside taps can minimize the panel during preview too.
             </T>
           )}
@@ -344,7 +344,7 @@ export default function DockEditor({
                     <View style={{ flex: 1 }}>
                       <T bold size={14}>
                         {label}
-                        {typeof v === "number" && unit !== "time"
+                        {typeof v === "number"
                           ? " · " + unit
                           : ""}
                       </T>

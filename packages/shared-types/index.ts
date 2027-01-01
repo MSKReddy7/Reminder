@@ -39,5 +39,6 @@ export type Account = Goal & {
   error?: string;
 };
 export type Schedule = [number, number, number];
-export const defaults: Schedule = [720, 1080, 1380];
+export const defaults: Schedule = [720, 1050, 1380];
+export const defaultIntervals: Schedule = [60, 60, 10];
 export const zone = "Asia/Kolkata";
