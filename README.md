@@ -1,4 +1,4 @@
-# The Remainder
+# Reminder
 
 Android-first development build for daily practice accountability. The local app works without a server account. An optional self-hosted service checks public accounts when the phone is closed. This repository is under development. See [validation and remaining work](docs/testing.md) before using alarms or deploying.
 

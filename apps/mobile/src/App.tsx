@@ -1,4 +1,4 @@
-import { nextTimes, timeWithSeconds, refreshWindow } from "./nextTimes";
+import { countdown, nextTimes, timeWithSeconds, refreshWindow } from "./nextTimes";
 import { dailyProgress } from "./dailyProgress";
 import { heatmapSite } from "../../../packages/platform-adapters/calendar";
 import { refreshSelected, retireLegacyTimer } from "./background";
@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, useIsFocused } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import Animated, {
   useSharedValue,
@@ -57,7 +57,7 @@ import {
   canSync,
   profileLink,
 } from "../../../packages/platform-adapters/profiles";
-import { useModel, query, resting } from "./store";
+import { useModel, query, resting, type Options } from "./store";
 import {
   Page,
   Card,
@@ -192,23 +192,58 @@ function Monitor() {
 
   return null;
 }
-function FooterClock({ zone }: { zone: string }) {
+function ScheduleFooter({ o, end, pending, automatic, unfinished }: {
+  o: Options;
+  end: number;
+  pending: boolean;
+  automatic: boolean;
+  unfinished: boolean;
+}) {
   const c = useColors();
+  const focused = useIsFocused();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (!focused) return;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
       const at = Date.now();
       setNow(at);
       timer = setTimeout(tick, 1000 - (at % 1000));
     };
-    tick();
-    return () => clearTimeout(timer);
-  }, []);
+    const resume = (state: string) => {
+      clearTimeout(timer);
+      if (state === "active") tick();
+    };
+    resume(AppState.currentState);
+    const sub = AppState.addEventListener("change", resume);
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [focused]);
+  const slot = checkSlot(now);
+  const upcoming = useMemo(
+    () => nextTimes(slot, end, o, pending, automatic, unfinished),
+    [slot, end, o, pending, automatic, unfinished],
+  );
   return (
-    <T color={c.dim} size={12} style={{ textAlign: "center" }}>
-      {timeWithSeconds(now, zone)} · {zone}
-    </T>
+    <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 16 }}>
+      {([
+        [Bell, "Next alarm", upcoming.alarm],
+        [RefreshCw, "Next refresh", upcoming.refresh],
+      ] as const).map(([Icon, label, target]) => (
+        <View key={label} style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "space-between" }}>
+          <Row>
+            <Icon color={c.green} size={16} />
+            <T color={c.dim} size={14}>{label}</T>
+          </Row>
+          <T bold size={14}>{countdown(target, now, o.zone)}</T>
+        </View>
+      ))}
+      <T color={c.dim} size={12} style={{ textAlign: "center" }}>
+        {timeWithSeconds(now, o.zone)} · {o.zone}
+      </T>
+    </View>
   );
 }
 function Today({ navigation }: any) {
@@ -261,9 +296,6 @@ function Today({ navigation }: any) {
     timeZone: o.zone,
   }).format(now);
   const go = (screen: string) => () => navigation.navigate(screen);
-  const upcoming = nextTimes(
-    now, end, o, pending.length > 0, goals.some(canSync), pending.some(canSync),
-  );
   const tracked = pending.length + done;
   const show = goals.filter(
     (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
@@ -825,19 +857,13 @@ function Today({ navigation }: any) {
           </View>
         </>
       )}
-      <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 16 }}>
-        {([
-          [Bell, "Next alarm", upcoming.alarm],
-          [RefreshCw, "Next refresh", upcoming.refresh],
-        ] as const).map(([Icon, label, value]) => (
-          <View key={label} style={{flexDirection: "row", alignItems: "center", gap: 10}}>
-            <Icon color={c.green} size={16} />
-            <T color={c.dim} size={14} style={{ flex: 1 }}>{label}</T>
-            <T bold size={14}>{value}</T>
-          </View>
-        ))}
-        <FooterClock zone={o.zone} />
-      </View>
+      <ScheduleFooter
+        o={o}
+        end={end}
+        pending={pending.length > 0}
+        automatic={goals.some(canSync)}
+        unfinished={pending.some(canSync)}
+      />
     </Animated.ScrollView>
   );
 }

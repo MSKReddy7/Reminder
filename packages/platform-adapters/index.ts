@@ -113,7 +113,7 @@ export function adapter(
         headers:
           auth === "ApeKey"
             ? { Authorization: "ApeKey " + key }
-            : { Accept: "application/json", "User-Agent": "The-Remainder" },
+            : { Accept: "application/json", "User-Agent": "Reminder" },
       }).catch(() => {
         throw Error("Offline or unreachable");
       });
@@ -155,7 +155,7 @@ export function adapter(
           const more = await request(url.github + "&page=" + page, {
             headers: {
               Accept: "application/vnd.github+json",
-              "User-Agent": "The-Remainder",
+              "User-Agent": "Reminder",
             },
             redirect: "error",
             signal: controller.signal,

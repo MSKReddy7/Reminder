@@ -1,4 +1,4 @@
-name: Verify The Remainder
+name: Verify Reminder
 on: [push, pull_request]
 permissions:
   contents: read

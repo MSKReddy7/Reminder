@@ -36,14 +36,14 @@ struct PracticeWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: Practice.self) { context in
             VStack(alignment: .leading, spacing: 6) {
-                Text("The Remainder").font(.headline)
+                Text("Reminder").font(.headline)
                 PracticeProgress(state: context.state)
             }
             .padding().activityBackgroundTint(.black)
             .foregroundStyle(.white).widgetURL(URL(string:"remainder://today"))
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Text("The Remainder").bold() }
+                DynamicIslandExpandedRegion(.leading) { Text("Reminder").bold() }
                 DynamicIslandExpandedRegion(.trailing) {
                     Link("Open", destination: URL(string:"remainder://today")!).tint(.mint)
                 }

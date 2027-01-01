@@ -51,13 +51,13 @@ const items = [
     key: "accessibility",
     title: "Island accessibility",
     icon: PanelTop,
-    hint: "Select Remainder island for taps above the status bar. It only draws the island and does not read the screen or perform gestures.",
+    hint: "Select Reminder island for taps above the status bar. It only draws the island and does not read the screen or perform gestures.",
   },
   {
     key: "battery",
     title: "Battery exemption",
     icon: BatteryCharging,
-    hint: "Find The Remainder in battery optimization. Exemption can reduce delays and use more power.",
+    hint: "Find Reminder in battery optimization. Exemption can reduce delays and use more power.",
   },
 ] as const;
 type Access = (typeof items)[number]["key"];
@@ -126,7 +126,7 @@ export default function Permissions({ onFinish }: { onFinish?: () => void }) {
     } catch {
       Alert.alert(
         "Could not open settings",
-        "Open The Remainder in your phone’s app settings.",
+        "Open Reminder in your phone’s app settings.",
       );
     } finally {
       setOpening(false);
@@ -146,7 +146,7 @@ export default function Permissions({ onFinish }: { onFinish?: () => void }) {
     const Icon = step?.icon ?? ShieldCheck;
     return (
       <Page>
-        <Caption>The Remainder</Caption>
+        <Caption>Reminder</Caption>
         <T bold size={30}>
           Permissions
         </T>

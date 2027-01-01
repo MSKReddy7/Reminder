@@ -8,17 +8,34 @@ internal data class DockScreen(val width:Int,val height:Int,val status:Int,val c
 internal object CameraCutoutDetector {
     @Suppress("DEPRECATION")
     fun read(wm:WindowManager,view:View?):DockScreen {
-        val metrics=if(Build.VERSION.SDK_INT>=30)wm.currentWindowMetrics else null
-        val bounds=metrics?.bounds ?: Rect().also { wm.defaultDisplay.getRectSize(it) }
-        val insets=metrics?.windowInsets ?: view?.rootWindowInsets
-        val bars=if(Build.VERSION.SDK_INT>=30)insets?.getInsetsIgnoringVisibility(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()) else null
-        val status=bars?.top ?: insets?.systemWindowInsetTop ?: 0
+        val bounds: Rect
+        val insets: WindowInsets?
+        val status: Int
+        val left: Int
+        val right: Int
+        val bottom: Int
+        if (Build.VERSION.SDK_INT >= 30) {
+            val metrics = wm.currentWindowMetrics
+            bounds = metrics.bounds
+            insets = metrics.windowInsets
+            val bars = insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            status = bars.top
+            left = bars.left
+            right = bars.right
+            bottom = bars.bottom
+        } else {
+            bounds = Rect().also { wm.defaultDisplay.getRectSize(it) }
+            insets = view?.rootWindowInsets
+            status = insets?.systemWindowInsetTop ?: 0
+            left = 0
+            right = 0
+            bottom = 0
+        }
         val cut=if(Build.VERSION.SDK_INT>=28) insets?.displayCutout?.boundingRects
             ?.filter { !it.isEmpty && (it.top==0 || it.left==0 || it.right==bounds.width()) }
             ?.minByOrNull { it.top } else null
-        val l=bars?.left?:0
-        return DockScreen((bounds.width()-l-(bars?.right?:0)).coerceAtLeast(1),
-            (bounds.height()-status-(bars?.bottom?:0)).coerceAtLeast(1),status,cut,l,status)
+        return DockScreen((bounds.width()-left-right).coerceAtLeast(1),
+            (bounds.height()-status-bottom).coerceAtLeast(1),status,cut,left,status)
     }
 }

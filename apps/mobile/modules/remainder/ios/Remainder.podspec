@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
  s.version = '1.0.0'
  s.summary = 'Practice Live Activity and alarms'
  s.description = s.summary
- s.author = 'The Remainder'
+ s.author = 'Reminder'
  s.homepage = 'https://theremainder.app'
  s.license = { :type => 'Proprietary' }
  s.platforms = { :ios => '16.4' }

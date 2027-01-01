@@ -32,7 +32,7 @@ export function Brand() {
         <Path d="M26 3a3 3 0 1 0 .01 0" fill={c.green} />
       </Svg>
       <T bold size={20} style={{ letterSpacing: -0.7 }}>
-        The Remainder
+        Reminder
       </T>
     </View>
   );

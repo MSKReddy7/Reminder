@@ -22,6 +22,12 @@ export function refreshWindow(now: number, zone: string, minutes = 1) {
   return { slot, next: slot + step * 60000 };
 }
 
+export function countdown(target: number | string, now: number, zone: string) {
+  if (typeof target === "string") return target;
+  const seconds = Math.max(0, Math.ceil((target - now) / 1000));
+  return `${timeWithSeconds(target, zone)} - ${seconds}s`;
+}
+
 export function nextTimes(
   now: number,
   end: number,
@@ -34,8 +40,8 @@ export function nextTimes(
   const refresh = !automatic
     ? "Off"
     : !unfinishedAutomatic || nextMinute >= end
-      ? "Tomorrow · " + timeWithSeconds(end, o.zone)
-      : timeWithSeconds(nextMinute, o.zone);
+      ? end
+      : nextMinute;
   if (!o.float && !o.dockEnabled) return { alarm: "Off", refresh };
   if (!pending || o.vacation) return { alarm: "None today", refresh };
   const { minute, day } = clock(now, o.zone);
@@ -55,8 +61,7 @@ export function nextTimes(
       if (!isScheduledMinute(m, start, step)) continue;
       if (quiet(m, o.quietStart, o.quietEnd)) continue;
       const at = checkSlot(now) + (m - minute) * 60000;
-      if (at >= o.pause && at < end)
-        return { alarm: timeWithSeconds(at, o.zone), refresh };
+      if (at >= o.pause && at < end) return { alarm: at, refresh };
     }
   }
   return { alarm: "None today", refresh };

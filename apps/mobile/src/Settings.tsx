@@ -55,7 +55,7 @@ const human = (m: number) =>
   [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, "0")).join(":");
 async function share(csv: boolean) {
   const data = backup(),
-    file = new File(Paths.cache, "remainder." + (csv ? "csv" : "json"));
+    file = new File(Paths.cache, "reminder." + (csv ? "csv" : "json"));
   const cell = (s: unknown) =>
     '"' +
     String(s)

@@ -27,7 +27,7 @@ async function read(url: string, request: typeof fetch) {
   try {
     const res = await request(url, {
       headers: {
-        "User-Agent": "The-Remainder",
+        "User-Agent": "Reminder",
         Accept: "application/json",
       },
       signal: controller.signal,

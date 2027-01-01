@@ -7,6 +7,9 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.content.Intent
 import android.os.*
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.*
 import android.widget.*
 import com.facebook.react.bridge.Arguments
@@ -40,6 +43,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         shape.setStroke(style.optInt("outline",0),color("outlineColor",Color.GRAY))
         mini.setTextColor(color("miniColor",Color.WHITE))
         timer.setTextColor(color("timerColor",Color.WHITE))
+        remaining.setTextColor(color("fillColor",mint))
+        hint.setTextColor(timer.currentTextColor)
+        hint.text=if(style.optBoolean("outside",true))"Tap anywhere to snooze" else "Tap the panel to snooze"
         val font=when(style.optString("font")){
             "Regular"->Typeface.DEFAULT
             "Bold"->Typeface.DEFAULT_BOLD
@@ -109,7 +115,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         // Keep the system from animating x/y a second time after each resize.
         if(Build.VERSION.SDK_INT>=34)setCanPlayMoveAnimation(false)
         windowAnimations=0
-        setTitle("Remainder dock")
+        setTitle("Reminder dock")
     }
     private fun row()=LinearLayout(context).apply { gravity=Gravity.CENTER }
     private val pill=FrameLayout(c)
@@ -128,6 +134,22 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private val mark=ImageView(context).apply { setImageResource(R.drawable.mark) }
     private val mini=timeLabel().apply { gravity=Gravity.END or Gravity.CENTER_VERTICAL }
     private val timer=timeLabel()
+    private val remaining=timeLabel()
+    private val hint=timeLabel().apply {
+        typeface=Typeface.DEFAULT
+        alpha=.76f
+        setOnClickListener { expand(false) }
+    }
+    private fun panelTime(seconds:Long):CharSequence {
+        val text=formatTime(seconds,style.optString("format","HH:MM:SS"))
+        if(seconds%2L==0L || !ValueAnimator.areAnimatorsEnabled())return text
+        // A color span preserves the width of the separators as they blink.
+        return SpannableString(text).apply {
+            text.forEachIndexed { i,ch ->
+                if(ch==':')setSpan(ForegroundColorSpan(Color.TRANSPARENT),i,i+1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+    }
     private val icons=row()
     private val scroll=HorizontalScrollView(c).apply {
         isHorizontalScrollBarEnabled=false
@@ -165,7 +187,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             val ms=settings.optLong("end")-System.currentTimeMillis()
             if(ms<=0 || !DockPermissionManager.allowed(context)){DockStateManager.close();return}
             val seconds=(ms+999)/1000
-            timer.text=formatTime(seconds,style.optString("format","HH:MM:SS"))
+            timer.text=panelTime(seconds)
             mini.text=formatTime(seconds,style.optString("miniFormat","Auto"))
             postDelayed(this,(ms-1)%1000+1)
         }
@@ -180,7 +202,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         icons.setOnClickListener { expand(false) }
         panel.addView(timer)
         panel.addView(scroll)
+        panel.addView(remaining)
         panel.addView(bar)
+        panel.addView(hint)
         addView(panel,LayoutParams(1,1,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(pill,LayoutParams(1,1,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setOnClickListener {expand(!expanded)}
@@ -272,19 +296,28 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         val hasTimer=timer.visibility==VISIBLE
         val hasBar=bar.visibility==VISIBLE
         val defaultInset=if(Build.VERSION.SDK_INT>=28)maxOf(0,screen.status-panelY) else 0
-        val minContent=(if(hasIcons)dp(20) else 0)+(if(hasTimer)dp(14) else 0)+(if(hasBar)dp(4) else 0)
+        val minContent=dp(36)+(if(hasIcons)dp(20) else 0)+(if(hasTimer)dp(14) else 0)+(if(hasBar)dp(4) else 0)
         tall=style.optInt("panelH",maxOf(ref.panelHeight,defaultInset+dp(if(hasIcons)68 else 40)))
             .coerceIn(minContent.coerceAtLeast(1),maxOf(minContent,minOf(screen.height,(screen.height+screen.status)*2/3)))
         val inside=style.optInt("contentTop",defaultInset).coerceIn(0,maxOf(0,tall-minContent))
         val available=(tall-inside).coerceAtLeast(1)
         val side=style.optInt("padding",ref.contentInset).coerceIn(0,wide/3)
         val bottom=style.optInt("bottom",available/9).coerceIn(0,maxOf(0,available-minContent))
-        val room=available-bottom
+        val contentHeight=available-bottom
+        val labelHeight=minOf(dp(21),contentHeight/7).coerceAtLeast(dp(14))
+        val hintHeight=minOf(dp(23),contentHeight/6).coerceAtLeast(dp(14))
+        val hintGap=minOf(dp(4),contentHeight/28)
+        val room=contentHeight-labelHeight-hintHeight-hintGap
+        val labelWidth=wide-2*side
+        remaining.layoutParams=LinearLayout.LayoutParams(labelWidth,labelHeight)
+        hint.layoutParams=LinearLayout.LayoutParams(labelWidth,hintHeight).apply { topMargin=hintGap }
+        remaining.setAutoSizeTextTypeUniformWithConfiguration(8,dp(13).coerceAtLeast(9),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+        hint.setAutoSizeTextTypeUniformWithConfiguration(8,dp(11).coerceAtLeast(9),1,android.util.TypedValue.COMPLEX_UNIT_PX)
         val thickness=if(hasBar)style.optInt("thickness",maxOf(3,available/17)).coerceIn(1,maxOf(1,room/3)) else 0
-        val space=if(hasBar)minOf(available/16,room/9) else 0
+        val space=if(hasBar)minOf(dp(4),room/12) else 0
         val rows=room-space-thickness
         val iconHeight=if(!hasIcons)0 else if(!hasTimer)rows else
-            maxOf(available*46/100,style.optInt("tileSize",0)).coerceAtMost(rows*3/4)
+            maxOf(rows*42/100,style.optInt("tileSize",0)).coerceAtMost(rows*3/4)
         tileLimit=iconHeight
         val timeHeight=if(hasTimer)rows-iconHeight else 0
         panel.setPadding(0,inside,0,bottom)
@@ -376,6 +409,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         if(disposed)return
         pending=left
         count=total
+        remaining.text="${left.size}/$total left"
         val done=(total-left.size).coerceAtLeast(0)
         val next=(100f*done/maxOf(total,1)).roundToInt()
         pill.contentDescription="Time until midnight. Expand dock"
@@ -402,7 +436,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                     alpha=0f
                     animate().alpha(1f).setStartDelay(index.coerceAtMost(7)*style.optLong("stagger",30)).setDuration(motion.duration(style.optLong("iconsMs",230)))
                     setOnClickListener{
-                        if(!style.optBoolean("launch",true)){expand(false);return@setOnClickListener}
+                        if(ReminderSound.ringingIsland || !style.optBoolean("launch",true)){expand(false);return@setOnClickListener}
                         FloatingDockModule.emit("platformClicked",goal.optString("platform",goal.optString("name")))
                         expand(false)
                         val uri=Uri.parse(goal.optString("url"))
