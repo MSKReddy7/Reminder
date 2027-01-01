@@ -16,6 +16,7 @@ internal object DockStateManager {
     val active get()=view!=null
     val visible get()=view?.isShown==true
     val expanded get()=view?.expanded==true
+    val hideStatusBar get()=view?.hidesBar==true
     val testing get()=view?.testing==true
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(c:Context,i:Intent){
@@ -59,6 +60,7 @@ internal object DockStateManager {
                     if(!granted){ FloatingDockModule.emit("permissionChanged",false);remove() }
                 }
                 fresh.present()
+                if(!test && !explicit && data.optJSONObject("dockStyle")?.optBoolean("openFirst")==true)fresh.postDelayed({if(view===fresh)fresh.expand(true)},300)
                 if(test && !explicit)fresh.postDelayed({if(view===fresh)fresh.expand(true)},400)
                 fresh.postDelayed({
                     if(view===fresh && fresh.isShown && !fresh.closing)
@@ -78,7 +80,7 @@ internal object DockStateManager {
             return
         }
         val dismissed=state(c).getString("dockDismissed","")==data.optString("day")
-        val eligible=Policy.dockActive(minute,left.size,data.optBoolean("dockEnabled",data.optBoolean("float")),paused,dismissed)
+        val eligible=Policy.dockActive(minute,left.size,data.optBoolean("dockEnabled",data.optBoolean("float")),paused,dismissed,data.optJSONObject("dockStyle")?.optInt("start",Policy.dockMinute)?:Policy.dockMinute)
         if(!eligible || !DockPermissionManager.allowed(c)) close(left.isEmpty() && total>0)
         else show(c,data,left,total)
     }
@@ -106,6 +108,7 @@ internal object DockStateManager {
     private fun remove(){
         val old=view?:return
         view=null;manual=false;resumeAfterTest=false
+        MainActivity.syncDockBar()
         val c=old.context.applicationContext
         unwatch?.invoke();unwatch=null
         runCatching { c.unregisterReceiver(screen) }

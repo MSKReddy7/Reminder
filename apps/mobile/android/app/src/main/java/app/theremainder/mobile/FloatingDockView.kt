@@ -17,6 +17,63 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private val wm=c.getSystemService(WindowManager::class.java)
     private val settings=JSONObject(data.toString())
     val testing=data.has("testLabel")
+    private val style get()=settings.optJSONObject("dockStyle")?:emptyStyle
+    private val emptyStyle=JSONObject()
+    val hidesBar get()=expanded && !closing && style.optBoolean("hideStatus",true)
+    private val editor get()=testing && settings.optBoolean("preview")
+    private fun color(key:String,fallback:Int)=runCatching {Color.parseColor(style.getString(key))}.getOrDefault(fallback)
+    private var panelY=0
+    private var pillX=0
+    private var panelX=0
+    private var pillRadius=0
+    private var pillColor=Color.BLACK
+    private var panelColor=Color.BLACK
+    private var tileLimit=0
+    private fun applyStyle(){
+        motion.style=style
+        motion.speed=style.optInt("speed",settings.optInt("dockSpeed",100)).coerceIn(50,200)
+        val base=if(settings.optString("dockTheme")=="Slate")Color.rgb(19,29,42) else Color.BLACK
+        pillColor=color("pillColor",base)
+        panelColor=color("panelColor",base)
+        shape.setStroke(style.optInt("outline",0),color("outlineColor",Color.GRAY))
+        mini.setTextColor(color("miniColor",Color.WHITE))
+        timer.setTextColor(color("timerColor",Color.WHITE))
+        val font=when(style.optString("font")){
+            "Regular"->Typeface.DEFAULT
+            "Bold"->Typeface.DEFAULT_BOLD
+            "Mono"->Typeface.MONOSPACE
+            else->Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        }
+        mini.typeface=font;timer.typeface=font
+        fun visible(flag:Boolean)=if(flag)VISIBLE else GONE
+        mark.visibility=visible(style.optBoolean("showMark",true))
+        mini.visibility=visible(style.optBoolean("miniVisible",true) || mark.visibility!=VISIBLE)
+        bar.visibility=visible(style.optBoolean("barVisible",true))
+        scroll.visibility=visible(style.optBoolean("iconsVisible",settings.optBoolean("dockIcons",true)))
+        timer.visibility=visible(style.optBoolean("timerVisible",true) || (bar.visibility!=VISIBLE && scroll.visibility!=VISIBLE))
+        for((view,key) in listOf(mark to "mark",mini to "mini",timer to "timer",scroll to "icons",bar to "bar")){
+            view.translationX=style.optInt(key+"X").toFloat()
+            view.translationY=style.optInt(key+"Y").toFloat()
+        }
+        bar.invalidate()
+        resetTimeout()
+        if(isAttachedToWindow)MainActivity.syncDockBar()
+    }
+    private fun resetTimeout(){
+        removeCallbacks(collapseLater)
+        val seconds=style.optLong("collapseSec",30)
+        if(expanded && seconds>0 && !editor)postDelayed(collapseLater,seconds*1000)
+    }
+    private fun formatTime(seconds:Long,format:String):String {
+        val hours=seconds/3600
+        val tail="%02d:%02d".format(seconds/60%60,seconds%60)
+        return when(format){
+            "MM:SS"->"%02d:%02d".format(seconds/60,seconds%60)
+            "HH:MM"->"%02d:%02d".format(hours,seconds/60%60)
+            "HH:MM:SS"->"%02d:%s".format(hours,tail)
+            else->if(hours>0)"$hours:$tail" else tail
+        }
+    }
     private val motion=DockAnimator(this)
     private fun dp(value:Int)=(resources.displayMetrics.density*value).roundToInt()
     private val mint=Color.rgb(105,243,193)
@@ -79,10 +136,11 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         override fun onDraw(canvas:Canvas){
             pen.strokeWidth=height.toFloat()
             val r=height/2f
-            pen.color=Color.rgb(49,53,56)
+            pen.strokeCap=if(style.optBoolean("barRound",true))Paint.Cap.ROUND else Paint.Cap.BUTT
+            pen.color=color("trackColor",Color.rgb(49,53,56))
             canvas.drawLine(r,r,width-r,r,pen)
             if(value>0){
-                pen.color=mint
+                pen.color=color("fillColor",mint)
                 canvas.drawLine(r,r,r+(width-height)*value,r,pen)
             }
         }
@@ -104,10 +162,8 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             val ms=settings.optLong("end")-System.currentTimeMillis()
             if(ms<=0 || !DockPermissionManager.allowed(context)){DockStateManager.close();return}
             val seconds=(ms+999)/1000
-            val hours=seconds/3600
-            val tail="%02d:%02d".format(seconds/60%60,seconds%60)
-            timer.text="%02d:%s".format(hours,tail)
-            mini.text=if(hours>0)"$hours:$tail" else tail
+            timer.text=formatTime(seconds,style.optString("format","HH:MM:SS"))
+            mini.text=formatTime(seconds,style.optString("miniFormat","Auto"))
             postDelayed(this,(ms-1)%1000+1)
         }
     }
@@ -118,7 +174,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         pill.addView(mini)
         pill.setOnClickListener{expand(true)}
         timer.setOnClickListener{expand(false)}
-        timer.setOnLongClickListener{DockStateManager.dismiss(context);true}
+        timer.setOnLongClickListener{
+            if(style.optBoolean("holdDismiss",true)){DockStateManager.dismiss(context);true}else false
+        }
         panel.addView(timer)
         panel.addView(scroll)
         panel.addView(bar)
@@ -133,21 +191,18 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         post {
             if(!disposed){
                 arrange();motion.appear(true);tick.run()
-                if(testing)postDelayed(endTest,if(settings.optBoolean("preview"))60000 else 15000)
+                if(testing)postDelayed(endTest,if(editor)300000 else 15000)
             }
         }
     }
     fun change(config:JSONObject) {
-        val keys=listOf("width","height","dockClock","expandedWidth","dockFullWidth","opacity","position","dockX","dockY","dockSpeed","dockTheme","dockIcons","end")
+        val keys=listOf("dockStyle","width","height","dockClock","expandedWidth","dockFullWidth","opacity","position","dockX","dockY","dockSpeed","dockTheme","dockIcons","end")
         var dirty=small==1
-        for(key in keys)if(config.has(key) && settings.opt(key)!=config.opt(key)){
+        for(key in keys)if(config.has(key) && settings.opt(key).toString()!=config.opt(key).toString()){
             settings.put(key,config.get(key));dirty=true
         }
         if(!dirty)return
-        motion.speed=settings.optInt("dockSpeed",100)
-        params.alpha=settings.optInt("opacity",95).coerceIn(50,100)/100f
-        shape.setColor(if(settings.optString("dockTheme")=="Slate")Color.rgb(19,29,42) else Color.BLACK)
-        scroll.visibility=if(settings.optBoolean("dockIcons",true))VISIBLE else GONE
+        applyStyle()
         arrange()
     }
     fun arrange(){
@@ -157,16 +212,21 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         val ref=Policy.clockBounds(screen.width,screen.height+screen.status)
         val pos=settings.optString("position")
         val limit=(screen.width-dp(16)).coerceAtLeast(1)
-        topOffset=if(pos=="Manual")dp(settings.optInt("dockY")) else if(clock)ref.top else 0
+        val defaultTop=if(pos=="Manual")dp(settings.optInt("dockY")) else if(clock)ref.top else 0
+        topOffset=style.optInt("pillTop",defaultTop)
         val inset=if(Build.VERSION.SDK_INT>=28)maxOf(0,screen.status-topOffset) else 0
         val hole=screen.cutout?.takeIf{ it.top==0 && !it.isEmpty && it.bottom>topOffset }
-        val gap=if(hole!=null)hole.width()+dp(5) else 0
+        val gap=if(hole!=null)hole.width()+style.optInt("cameraGap",dp(5)/2)*2 else 0
         small=minOf(limit,maxOf(if(clock)ref.width else dp(settings.optInt("width",164).coerceIn(125,320)),gap+dp(92)))
+        small=style.optInt("pillW",small).coerceIn(1,screen.width)
         short=maxOf(if(clock)ref.height else dp(settings.optInt("height",46).coerceIn(36,90)),inset+dp(6))
-        val left=Policy.offset(screen.width,small,dp(8),center(pos))
+        short=style.optInt("pillH",short).coerceIn(1,screen.height)
+        pillRadius=style.optInt("pillRadius",short/2)
+        val left=style.optInt("pillX",Policy.offset(screen.width,small,dp(8),center(pos))).coerceIn(0,screen.width-small)
+        pillX=left
         val local=(hole?.centerX()?:0)-screen.left-left
         val overlaps=hole!=null && local+gap/2>0 && local-gap/2<small
-        val iconSize=minOf(short*2/3,ref.icon)
+        val iconSize=style.optInt("markSize",minOf(short*2/3,ref.icon)).coerceIn(1,minOf(short,small))
         val pad=if(clock)ref.iconInset else dp(10)
         val timePad=if(clock)ref.timeInset else dp(11)
         var iconStart=pad
@@ -180,28 +240,50 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                 textEnd=local-gap/2
             }else textStart=local+gap/2
         }
+        val reverse=style.optBoolean("reverse")
+        if(reverse){
+            iconStart=small-pad-iconSize
+            textStart=pad
+            textEnd=if(overlaps && local>gap/2+pad)local-gap/2 else iconStart-dp(4)
+            mini.gravity=Gravity.START or Gravity.CENTER_VERTICAL
+        }else mini.gravity=Gravity.END or Gravity.CENTER_VERTICAL
         mark.layoutParams=LayoutParams(iconSize,iconSize,Gravity.LEFT or Gravity.CENTER_VERTICAL).apply{leftMargin=iconStart}
         mini.layoutParams=LayoutParams((textEnd-textStart).coerceAtLeast(1),-1,Gravity.LEFT).apply{leftMargin=textStart}
-        mini.setAutoSizeTextTypeUniformWithConfiguration(10,ref.timeSize.coerceAtLeast(11),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+        mini.setAutoSizeTextTypeUniformWithConfiguration(10,style.optInt("miniSize",ref.timeSize).coerceAtLeast(11),1,android.util.TypedValue.COMPLEX_UNIT_PX)
         edgeInset=if(clock)ref.side else if(settings.optBoolean("dockFullWidth",true))0 else dp(8)
-        wide=if(clock || settings.optBoolean("dockFullWidth",true))screen.width-2*edgeInset
+        val defaultW=if(clock || settings.optBoolean("dockFullWidth",true))screen.width-2*edgeInset
              else maxOf(small,minOf(limit,dp(settings.optInt("expandedWidth",380).coerceIn(280,560))))
-        radius=ref.radius
+        wide=style.optInt("panelW",defaultW).coerceIn(1,screen.width)
+        panelX=style.optInt("panelX",Policy.offset(screen.width,wide,if(style.has("panelW"))0 else edgeInset,center(pos)))
+            .coerceIn(0,screen.width-wide)
+        panelY=style.optInt("panelTop",defaultTop)
+        radius=style.optInt("panelRadius",ref.radius)
         val hasIcons=scroll.visibility==VISIBLE
-        val minContent=dp(if(hasIcons)68 else 40)
-        tall=minOf(screen.height+screen.status,maxOf(ref.panelHeight,inset+minContent))
-        val available=(tall-inset).coerceAtLeast(1)
-        val side=ref.contentInset
-        val bottom=available/9
-        val thickness=maxOf(3,available/17)
-        val space=available/16
-        val iconHeight=if(hasIcons)available*46/100 else 0
-        val timeHeight=available-bottom-thickness-space-iconHeight
-        panel.setPadding(side,inset,side,bottom)
-        timer.layoutParams=LinearLayout.LayoutParams(-1,timeHeight.coerceAtLeast(1))
-        timer.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,minOf(ref.bigTimeSize,timeHeight*4/5).toFloat())
-        scroll.layoutParams=LinearLayout.LayoutParams(-1,iconHeight)
-        bar.layoutParams=LinearLayout.LayoutParams(-1,thickness).apply{topMargin=space}
+        val hasTimer=timer.visibility==VISIBLE
+        val hasBar=bar.visibility==VISIBLE
+        val defaultInset=if(Build.VERSION.SDK_INT>=28)maxOf(0,screen.status-panelY) else 0
+        val minContent=(if(hasIcons)dp(20) else 0)+(if(hasTimer)dp(14) else 0)+(if(hasBar)dp(4) else 0)
+        tall=style.optInt("panelH",maxOf(ref.panelHeight,defaultInset+dp(if(hasIcons)68 else 40)))
+            .coerceIn(minContent.coerceAtLeast(1),maxOf(minContent,(screen.height+screen.status)*2/3))
+        val inside=style.optInt("contentTop",defaultInset).coerceIn(0,maxOf(0,tall-minContent))
+        val available=(tall-inside).coerceAtLeast(1)
+        val side=style.optInt("padding",ref.contentInset).coerceIn(0,wide/3)
+        val bottom=style.optInt("bottom",available/9).coerceIn(0,maxOf(0,available-minContent))
+        val room=available-bottom
+        val thickness=if(hasBar)style.optInt("thickness",maxOf(3,available/17)).coerceIn(1,maxOf(1,room/3)) else 0
+        val space=if(hasBar)minOf(available/16,room/9) else 0
+        val rows=room-space-thickness
+        val iconHeight=if(!hasIcons)0 else if(!hasTimer)rows else
+            maxOf(available*46/100,style.optInt("tileSize",0)).coerceAtMost(rows*3/4)
+        tileLimit=iconHeight
+        val timeHeight=if(hasTimer)rows-iconHeight else 0
+        panel.setPadding(0,inside,0,bottom)
+        timer.layoutParams=LinearLayout.LayoutParams(wide,timeHeight.coerceAtLeast(1))
+        timer.setAutoSizeTextTypeUniformWithConfiguration(8,style.optInt("timerSize",ref.bigTimeSize).coerceAtLeast(9),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+        scroll.layoutParams=LinearLayout.LayoutParams(wide-2*side,iconHeight)
+        val barWidth=style.optInt("barWidth",wide-2*side).coerceIn(1,wide)
+        bar.layoutParams=LinearLayout.LayoutParams(barWidth,thickness).apply{topMargin=space}
+        for(i in 0 until icons.childCount)styleIcon(icons.getChildAt(i) as GoalIcon)
         panel.layoutParams=LayoutParams(wide,tall,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         pill.layoutParams=LayoutParams(small,short,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         frame(fraction)
@@ -216,23 +298,22 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private fun frame(f:Float){
         if(disposed)return
         fraction=f
-        val pos=settings.optString("position")
-        val center=center(pos)
         params.width=small+((wide-small)*f).roundToInt()
         params.height=short+((tall-short)*f).roundToInt()
-        val margin=(dp(8)*(1f-f)+edgeInset*f).roundToInt()
-        params.x=Policy.offset(screen.width,params.width,margin,center)
-        params.y=topOffset.coerceIn(0,maxOf(0,screen.height+screen.status-params.height))
-        shape.cornerRadius=short/2f+(radius-short/2f)*f
-        val opacity=settings.optInt("opacity",95).coerceIn(50,100)/100f
-        params.alpha=opacity+(1f-opacity)*f.coerceIn(0f,1f)
+        val p=f.coerceIn(0f,1f)
+        params.x=(pillX+(panelX-pillX)*f).roundToInt().coerceIn(0,maxOf(0,screen.width-params.width))
+        params.y=(topOffset+(panelY-topOffset)*p).roundToInt().coerceIn(0,maxOf(0,screen.height+screen.status-params.height))
+        shape.cornerRadius=pillRadius+(radius-pillRadius)*p
+        shape.setColor(android.animation.ArgbEvaluator().evaluate(p,pillColor,panelColor) as Int)
+        val opacity=style.optInt("pillOpacity",settings.optInt("opacity",95))/100f
+        params.alpha=(opacity+(style.optInt("panelOpacity",100)/100f-opacity)*p).coerceIn(.25f,1f)
         invalidateOutline()
         pill.alpha=(1-4*f).coerceIn(0f,1f)
         panel.alpha=((f-.34f)/.66f).coerceIn(0f,1f)
         panel.scaleX=.86f+.14f*f
         panel.scaleY=panel.scaleX
         if(Build.VERSION.SDK_INT>=31){
-            val next=if(panel.alpha<=0f)0 else ((1f-panel.alpha)*dp(9)).roundToInt()
+            val next=if(panel.alpha<=0f)0 else ((1f-panel.alpha)*style.optInt("blurPx",dp(9))).roundToInt()
             if(blur!=next){
                 blur=next
                 panel.setRenderEffect(if(blur==0)null else RenderEffect.createBlurEffect(
@@ -255,19 +336,27 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun expand(full:Boolean){
         if(disposed || closing)return
-        removeCallbacks(collapseLater)
-        if(full)postDelayed(collapseLater,30000)
         if(expanded==full)return
         expanded=full
+        MainActivity.syncDockBar()
+        resetTimeout()
         motion.resize(fraction,if(full)1f else 0f){frame(it)}
         FloatingDockModule.emit(if(full)"dockExpanded" else "dockCollapsed")
     }
     override fun dispatchTouchEvent(event:MotionEvent):Boolean {
         if(event.actionMasked==MotionEvent.ACTION_OUTSIDE){
-            if(expanded)expand(false)
+            if(expanded && !editor && style.optBoolean("outside",true))expand(false)
             return true
         }
         return super.dispatchTouchEvent(event)
+    }
+    private fun styleIcon(icon:GoalIcon){
+        val size=style.optInt("tileSize",dp(34)).coerceIn(1,maxOf(1,tileLimit))
+        val gap=style.optInt("tileGap",2*dp(3))
+        icon.background=if(style.optBoolean("transparentTile"))null else
+            GradientDrawable().apply {setColor(color("tileColor",surface));cornerRadius=style.optInt("tileRadius",dp(10)).toFloat()}
+        icon.applyStyle(style.optInt("glyphSize",67),if(style.optBoolean("brandColors",true))null else color("glyphColor",Color.WHITE))
+        icon.layoutParams=LinearLayout.LayoutParams(size,size).apply {setMargins(gap/2,0,gap-gap/2,0)}
     }
     fun progress(total:Int,left:List<JSONObject>){
         if(disposed)return
@@ -279,7 +368,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             target=next
             progressAnimation?.cancel()
             progressAnimation=ValueAnimator.ofFloat(value,next/100f).apply{
-                duration=motion.duration(480)
+                duration=motion.duration(style.optLong("progressMs",480))
                 addUpdateListener{
                     value=it.animatedValue as Float
                     bar.invalidate()
@@ -287,16 +376,18 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                 start()
             }
         }
-        val key=left.joinToString { it.optString("name")+it.optString("url") }
+        val ordered=if(style.optBoolean("reverseIcons"))left.asReversed() else left
+        val key=ordered.joinToString { it.optString("name")+it.optString("url") }
         if(key!=lastIcons){
             lastIcons=key
             icons.removeAllViews()
-            left.forEachIndexed { index,goal->
+            ordered.forEachIndexed { index,goal->
                 val icon=GoalIcon(context,goal).apply{
-                    background=rounded(surface,10)
+                    styleIcon(this)
                     alpha=0f
-                    animate().alpha(1f).setStartDelay(index.coerceAtMost(7)*30L).setDuration(motion.duration(230))
+                    animate().alpha(1f).setStartDelay(index.coerceAtMost(7)*style.optLong("stagger",30)).setDuration(motion.duration(style.optLong("iconsMs",230)))
                     setOnClickListener{
+                        if(!style.optBoolean("launch",true)){expand(false);return@setOnClickListener}
                         FloatingDockModule.emit("platformClicked",goal.optString("platform",goal.optString("name")))
                         expand(false)
                         val uri=Uri.parse(goal.optString("url"))
@@ -307,13 +398,14 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                         }else runCatching {home(context).send()}
                     }
                 }
-                icons.addView(icon,LinearLayout.LayoutParams(dp(34),dp(34)).apply {setMargins(dp(3),0,dp(3),0)})
+                icons.addView(icon)
             }
             if(isAttachedToWindow)motion.pulse(mark)
         }
     }
     fun exit(complete:Boolean,finish:()->Unit){
         closing=true
+        MainActivity.syncDockBar()
         removeCallbacks(tick);removeCallbacks(collapseLater);removeCallbacks(endTest)
         if(complete){
             progress(count,emptyList())
@@ -354,9 +446,11 @@ private class GoalIcon(c:Context, goal:JSONObject):View(c) {
         strokeCap=Paint.Cap.ROUND
         color=Color.parseColor(glyph.first)
     }
+    private var glyphScale=.67f
+    fun applyStyle(scale:Int,tint:Int?){glyphScale=scale/100f;paint.color=tint?:Color.parseColor(glyph.first);invalidate()}
     init { contentDescription=goal.optString("name") }
     override fun onDraw(canvas:Canvas) {
-        val size=minOf(width,height)*.67f
+        val size=minOf(width,height)*glyphScale
         canvas.translate((width-size)/2,(height-size)/2)
         canvas.scale(size/24f,size/24f)
         path?.let { canvas.drawPath(it,paint) }

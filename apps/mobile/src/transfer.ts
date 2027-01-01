@@ -1,3 +1,4 @@
+import { styleSchema } from "./dockSpec";
 import { z } from "zod";
 import { adapter, catalog, rules } from "../../../packages/platform-adapters";
 import { clock } from "../../../packages/reminder-engine";
@@ -94,6 +95,7 @@ const options = z.object({
   dockX: z.int().min(0).max(1600).default(100),
   dockY: z.int().min(0).max(2000).default(0),
   dockSpeed: z.int().min(50).max(200).default(100),
+  dockStyle: styleSchema.default({}),
   dockClock: z.boolean().default(true),
   dockFullWidth: z.boolean().default(true),
   expandedWidth: z.int().min(280).max(560).default(380),

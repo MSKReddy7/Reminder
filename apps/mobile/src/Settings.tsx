@@ -1,3 +1,4 @@
+import DockEditor from "./DockEditor";
 import {
   Clock3,
   CalendarDays,
@@ -145,7 +146,7 @@ export default function Settings() {
   }
   React.useEffect(() => {
     if (!live) return;
-    const timeout = setTimeout(stopPreview, 60000);
+    const timeout = setTimeout(stopPreview, 300000);
     return () => clearTimeout(timeout);
   }, [live]);
   React.useEffect(() => {
@@ -368,7 +369,11 @@ export default function Settings() {
       <Section
         title="Floating dock"
         icon={PanelsTopLeft}
-        subtitle={o.dockEnabled ? "17:00 – midnight · Enabled" : "Off"}
+        subtitle={
+          o.dockEnabled
+            ? human(Number(o.dockStyle.start ?? 1020)) + " – midnight · Enabled"
+            : "Off"
+        }
       >
         <Row>
           <View style={{ flex: 1 }}>
@@ -401,9 +406,9 @@ export default function Settings() {
           />
         </Row>
         <T color={c.dim}>
-          Appears at 5 PM while goals are pending. Tap the countdown to
-          collapse. Hold it to dismiss for today. Finishing every goal closes it
-          automatically.
+          Appears at {human(Number(o.dockStyle.start ?? 1020))} while goals are
+          pending. Tap the countdown to collapse. Hold it to dismiss for today.
+          Finishing every goal closes it automatically.
         </T>
         {Platform.OS === "android" && (
           <>
@@ -416,111 +421,15 @@ export default function Settings() {
               />
             )}
             <Row>
-              <Button
-                label={live ? "End live preview" : "Live preview"}
-                active={live}
-                on={() => (live ? stopPreview() : preview(false))}
-              />
-              <Button label="Test floating dock" on={() => preview(true)} />
+              <Button label="Preview pill" on={() => preview(false)} />
+              <Button label="Preview panel" on={() => preview(true)} />
+              {live && <Button active label="End preview" on={stopPreview} />}
             </Row>
-            <T color={c.dim}>
-              Preview uses sample progress for one minute. Tap the pill to
-              expand it. Changes appear live.
+            <T color={c.dim} size={13}>
+              Preview uses sample progress for five minutes. The panel stays
+              open while you adjust it. Your real goals are unchanged.
             </T>
-            <Row>
-              <View style={{ flex: 1 }}>
-                <T>Match Clock size and margins</T>
-              </View>
-              <Switch
-                value={o.dockClock}
-                onValueChange={(dockClock) => save({ dockClock })}
-              />
-            </Row>
-            {!o.dockClock && (
-              <Row>
-                <View style={{ flex: 1 }}>
-                  <T>Expand to full width</T>
-                </View>
-                <Switch
-                  value={o.dockFullWidth}
-                  onValueChange={(dockFullWidth) => save({ dockFullWidth })}
-                />
-              </Row>
-            )}
-            <T bold>Camera position</T>
-            <Row>
-              {["Auto", "Manual", "Left", "Center", "Right"].map((x) => (
-                <Button
-                  key={x}
-                  label={x}
-                  active={o.position === x}
-                  on={() => save({ position: x })}
-                />
-              ))}
-            </Row>
-            {(
-              [
-                ["dockX", "X offset", 0, 1600, 10],
-                ["dockY", "Y offset", 0, 2000, 10],
-                ["width", "Collapsed width", 125, 320, 10],
-                ["height", "Collapsed height", 42, 90, 4],
-                ["expandedWidth", "Expanded width", 280, 560, 10],
-                ["opacity", "Pill opacity", 50, 100, 5],
-                ["dockSpeed", "Animation speed", 50, 200, 25],
-              ] as const
-            ).map(([k, label, min, max, step]) => {
-              if (
-                o.dockClock &&
-                ["height", "width", "expandedWidth"].includes(k)
-              )
-                return null;
-              if (k === "expandedWidth" && o.dockFullWidth) return null;
-              if ((k === "dockX" || k === "dockY") && o.position !== "Manual")
-                return null;
-              return (
-                <Row key={k}>
-                  <View style={{ flex: 1 }}>
-                    <T>
-                      {label} · {o[k]}
-                      {k === "opacity" || k === "dockSpeed" ? "%" : " dp"}
-                    </T>
-                  </View>
-                  {[-1, 1].map((d) => (
-                    <Button
-                      key={d}
-                      label={d === 1 ? "+" : "−"}
-                      on={() =>
-                        save({
-                          [k]: Math.min(max, Math.max(min, o[k] + step * d)),
-                        })
-                      }
-                    />
-                  ))}
-                </Row>
-              );
-            })}
-            <Row>
-              <View style={{ flex: 1 }}>
-                <T>Dock theme</T>
-              </View>
-              {["Black", "Slate"].map((dockTheme) => (
-                <Button
-                  key={dockTheme}
-                  label={dockTheme}
-                  active={o.dockTheme === dockTheme}
-                  on={() => save({ dockTheme })}
-                />
-              ))}
-            </Row>
-            <Row>
-              <View style={{ flex: 1 }}>
-                <T>Unfinished platform icons</T>
-              </View>
-              <Switch
-                value={o.dockIcons}
-                onValueChange={(dockIcons) => save({ dockIcons })}
-              />
-            </Row>
+            <DockEditor o={o} save={save} />
             <Row>
               <T>Vibrate</T>
               <Switch

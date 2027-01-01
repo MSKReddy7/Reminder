@@ -18,6 +18,8 @@ fun main() {
             check(x>=0 && x+width<=1080)
         }
     }
+    check(Policy.dockActive(600,1,true,false,false,600))
+    check(!Policy.dockActive(599,1,true,false,false,600))
     val clock=Policy.clockBounds(1080,2408)
     check(clock.width==398 && clock.height==96 && clock.top==17)
     check(clock.side==11 && clock.panelHeight==266)

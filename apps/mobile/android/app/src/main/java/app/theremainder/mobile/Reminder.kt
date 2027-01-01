@@ -244,7 +244,8 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val from = at(o.optInt("quietStart"))
     val until = at(o.optInt("quietEnd"))
     val quiet = (from<until && now>=from && now<until) || (from>until && (now>=from || now<until))
-    val dockStart=at(Policy.dockMinute)
+    val dockPrefs=o.optJSONObject("dockStyle")
+    val dockStart=at((dockPrefs?.optInt("start",Policy.dockMinute)?:Policy.dockMinute).coerceIn(0,1439))
     val wantsDock=o.optBoolean("dockEnabled",o.optBoolean("float")) && state(c).getString("dockDismissed","")!=day
     val minute=calendar.get(Calendar.HOUR_OF_DAY)*60+calendar.get(Calendar.MINUTE)
     DockStateManager.reconcileDock(c,o,goals.size,left,minute,skip || pause>now || quiet)
@@ -303,7 +304,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
             nm.cancel(92)
         } else if (Policy.shouldRing(now,times[2],end,ring,false,left.size)) {
             val shown=DockStateManager.visible && !DockStateManager.testing
-            if(shown)DockStateManager.expand(true)
+            if(shown && dockPrefs?.optBoolean("alarmExpand",true)!=false)DockStateManager.expand(true)
             val alarm = notice(if(shown) alarmChannel(c,o,true) else alarmId)
                 .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setTimeoutAfter(minOf(20000L,end-now))

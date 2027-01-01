@@ -38,7 +38,7 @@ export function schedule(payload: string) {
       const minute = clock(Date.now(), o.zone).minute;
       if (
         o.dockEnabled &&
-        minute >= 17 * 60 &&
+        minute >= Number(o.dockStyle?.start ?? 17 * 60) &&
         !quiet(minute, o.quietStart, o.quietEnd)
       )
         await apple

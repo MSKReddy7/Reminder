@@ -1,3 +1,4 @@
+import type { Style } from "./dockSpec";
 import { useEffect, useRef, useState } from "react";
 import { NativeEventEmitter, NativeModules, Platform } from "react-native";
 export type DockGoal = {
@@ -18,6 +19,7 @@ export interface DockConfig extends ProgressData {
   dockY?: number;
   width?: number;
   height?: number;
+  dockStyle?: Style;
   dockClock?: boolean;
   dockFullWidth?: boolean;
   expandedWidth?: number;

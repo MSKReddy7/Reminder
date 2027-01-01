@@ -7,6 +7,7 @@ import androidx.dynamicanimation.animation.*
 
 internal class DockAnimator(private val root:View) {
     var speed=100
+    var style=org.json.JSONObject()
     private var motion:ValueAnimator?=null
     private var fade:AnimatorSet?=null
     private var spring:SpringAnimation?=null
@@ -16,17 +17,19 @@ internal class DockAnimator(private val root:View) {
         motion?.cancel()
         val opening=to>from
         // Morph the bounds in the same phases as the timer, including its small settle.
-        val samples=if(opening)floatArrayOf(0f,.06f,.37f,.58f,.76f,.88f,.96f,1f,1.012f,1f)
+        val clock=style.optString("easing","Clock")=="Clock"
+        val samples=if(!clock)floatArrayOf(0f,1f) else if(opening)floatArrayOf(0f,.06f,.37f,.58f,.76f,.88f,.96f,1f,1.012f,1f)
             else floatArrayOf(0f,.14f,.49f,.83f,.97f,1f)
         val frames=FloatArray(samples.size){from+(to-from)*samples[it]}
         motion=ValueAnimator.ofFloat(*frames).apply {
-            duration=this@DockAnimator.duration(if(opening)360 else 200)
-            interpolator=LinearInterpolator()
+            duration=this@DockAnimator.duration(if(opening)style.optLong("openMs",360) else style.optLong("closeMs",200))
+            interpolator=if(style.optString("easing")=="Smooth")ease else LinearInterpolator()
             addUpdateListener { frame(it.animatedValue as Float) }
             start()
         }
     }
     fun pulse(view:View) {
+        if(!style.optBoolean("pulse",true))return
         spring?.cancel()
         view.scaleX=.78f
         view.scaleY=.78f
@@ -45,7 +48,7 @@ internal class DockAnimator(private val root:View) {
         fade=AnimatorSet().apply {
             playTogether(ObjectAnimator.ofFloat(root,View.ALPHA,if(show)1f else 0f),
                 ObjectAnimator.ofFloat(root,View.SCALE_X,scale),ObjectAnimator.ofFloat(root,View.SCALE_Y,scale))
-            duration=this@DockAnimator.duration(if(show)220 else 175)
+            duration=this@DockAnimator.duration(if(show)style.optLong("inMs",220) else style.optLong("outMs",175))
             interpolator=ease
             addListener(object:AnimatorListenerAdapter(){override fun onAnimationEnd(animation:Animator){after()}})
             start()

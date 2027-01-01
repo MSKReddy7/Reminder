@@ -2,8 +2,8 @@ package app.theremainder.mobile
 
 internal object Policy {
     const val dockMinute=17*60
-    fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,dismissed:Boolean)=
-        minute in dockMinute until 1440 && pending>0 && enabled && !paused && !dismissed
+    fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,dismissed:Boolean,start:Int=dockMinute)=
+        minute in start.coerceIn(0,1439) until 1440 && pending>0 && enabled && !paused && !dismissed
 
     const val interval = 300000L
     const val halfHour = 1800000L
