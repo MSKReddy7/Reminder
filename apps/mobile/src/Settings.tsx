@@ -1,3 +1,4 @@
+import Permissions from "./Permissions";
 import DockEditor from "./DockEditor";
 import {
   Clock3,
@@ -41,7 +42,7 @@ async function importData() {
   }
 }
 import React, { useState } from "react";
-import { Linking, Alert, Switch, View, Platform } from "react-native";
+import { Alert, Switch, View, Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import { shareAsync } from "expo-sharing";
 import { useFloatingDock } from "./useFloatingDock";
@@ -92,7 +93,7 @@ export default function Settings() {
   }
   const [live, setLive] = useState(false);
   const full = React.useRef(false);
-  const { dock, permitted } = useFloatingDock({
+  const { dock } = useFloatingDock({
     dockExpanded: () => {
       full.current = true;
     },
@@ -193,6 +194,7 @@ export default function Settings() {
       <T bold size={30}>
         Settings
       </T>
+      <Permissions />
       <Section
         title="Daily schedule"
         icon={Clock3}
@@ -301,7 +303,6 @@ export default function Settings() {
             label="Test reminder"
             on={() => test().catch((e) => Alert.alert(String(e)))}
           />
-          <Button label="Permissions" on={() => Linking.openSettings()} />
           {Platform.OS === "android" && (
             <>
               <Button label="Preview card" on={() => native.preview(false)} />
@@ -310,14 +311,6 @@ export default function Settings() {
                 on={async () => {
                   if (await permission()) native.preview(true);
                 }}
-              />
-              <Button
-                label="Overlay access"
-                on={() => native.settings("overlay")}
-              />
-              <Button
-                label="Exact alarms"
-                on={() => native.settings("exact")}
               />
               <Button
                 label="Diagnostics"
@@ -413,14 +406,6 @@ export default function Settings() {
         </T>
         {Platform.OS === "android" && (
           <>
-            {!permitted && (
-              <Button
-                label="Allow overlay"
-                on={() =>
-                  dock?.requestPermission().catch((e) => Alert.alert(String(e)))
-                }
-              />
-            )}
             <Row>
               <Button label="Preview pill" on={() => preview(false)} />
               <Button label="Preview panel" on={() => preview(true)} />
@@ -430,21 +415,6 @@ export default function Settings() {
               Preview uses sample progress for five minutes. Tap outside
               to minimize the panel. Your real goals are unchanged.
             </T>
-            <T bold>Above the status bar</T>
-            <T color={c.dim} size={13}>
-              Enable Remainder island in Accessibility to tap the pill above
-              other apps. The panel can overlap the status bar. This optional
-              service only draws the dock. It does not read your screen,
-              monitor app events or perform gestures.
-            </T>
-            <Button
-              label="Open Accessibility"
-              on={() =>
-                Linking.sendIntent("android.settings.ACCESSIBILITY_SETTINGS").catch(
-                  (e) => Alert.alert(String(e)),
-                )
-              }
-            />
             <DockEditor o={o} save={save} />
             <Row>
               <T>Vibrate</T>
@@ -453,7 +423,6 @@ export default function Settings() {
                 value={o.vibrate}
                 onValueChange={(vibrate) => save({ vibrate })}
               />
-              <Button label="Alarm sound" on={() => native.settings("sound")} />
             </Row>
           </>
         )}

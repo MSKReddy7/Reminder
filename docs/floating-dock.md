@@ -2,7 +2,7 @@
 
 ## Android
 
-The release targets SDK 36 and supports API 24+. The native dock requires API 26+. Use Settings → Floating dock to enable it and grant Display over other apps. The daily schedule keeps its own notification and alarm switches. Preview pill and Preview panel show sample progress for up to five minutes without changing goal evidence. The preview pauses the auto-collapse timer. Outside taps minimize the panel in both preview and daily use when Collapse on outside touch is enabled.
+The release targets SDK 36 and supports API 24+. The native dock requires API 26+. Use Settings → Permissions → Display over other apps to grant overlay access. Settings → Floating dock controls daily visibility. The daily schedule keeps its own notification and alarm switches. Preview pill and Preview panel show sample progress for up to five minutes without changing goal evidence. The preview pauses the auto-collapse timer. Outside taps minimize the panel in both preview and daily use when Collapse on outside touch is enabled.
 
 ## Editing and reusing settings
 
@@ -10,7 +10,7 @@ In Settings → Floating dock, switch between Pill, Panel, Timers, Icons, Bar, M
 
 Each change saves locally and is included in backup and restore. Reset removes an individual override. Undo reverses recent adjustments during editing. Reset adjustments clears overrides and keeps the base settings. Values shows the base, overrides, density and screen dimensions without account details. To reuse the selected appearance in a subsequent build, read this view on the connected phone and use the saved overrides as the new defaults. Keep existing local edits on upgrade.
 
-The panel uses the saved top margin from the screen edge and can overlap status icons without changing system bar visibility. For easier taps over the home screen and other apps, use Settings → Floating dock → Open Accessibility and enable Remainder island. Disable the service in Android Accessibility to return to ordinary overlays.
+The panel uses the saved top margin from the screen edge and can overlap status icons without changing system bar visibility. For easier taps over the home screen and other apps, use Settings → Permissions → Island accessibility and enable Remainder island. Disable the service in Android Accessibility to return to ordinary overlays.
 
 By default, the dock starts at 17:00 in the configured time zone when goals remain. The alarm stage expands the same window. Tap an unfinished icon to open its HTTPS profile. Tap the countdown to collapse. Use the service notification to refresh or open the app. Taps outside collapse the panel without capturing the target app's input. Enable Hold time to dismiss and hold the countdown, or choose Dismiss dock in the service notification to hide the dock for the day. The separate daily alarm still follows its own snooze and stop controls. Quiet hours, pauses and rest days suppress the scheduled dock. Completion animates the progress to 100% before closing. Midnight resets the daily schedule.
 

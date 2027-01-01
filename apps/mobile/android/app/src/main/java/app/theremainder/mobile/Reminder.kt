@@ -65,7 +65,7 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
                     .setTimeoutAfter(5000).setAutoCancel(true).setContentIntent(home(c)).build())
             } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
                 DockStateManager.show(c,o,sample.take(2),sample.size)
-            } else settings("overlay")
+            } else runCatching { DockPermissionManager.request(c) }
         }
     }
 
@@ -96,15 +96,33 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery\nLast background check: ${state(ctx).getLong("verified",0).let { if(it>0) java.util.Date(it).toString() else "Waiting" }}\n${state(ctx).getString("summary","")}")
     }
 
-    @ReactMethod fun settings(kind: String) {
+    @ReactMethod fun permissionStatus(promise: Promise) {
+        Handler(Looper.getMainLooper()).post {
+            runCatching {
+                Arguments.createMap().apply {
+                    putBoolean("notifications",ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
+                    putBoolean("exact",exact(ctx))
+                    putBoolean("overlay",DockPermissionManager.allowed(ctx))
+                    putBoolean("accessibility",DockLayerService.current!=null)
+                    putBoolean("battery",ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName))
+                }
+            }.onSuccess { promise.resolve(it) }.onFailure { promise.reject("ACCESS_STATUS",it) }
+        }
+    }
+
+    @ReactMethod fun settings(kind: String, promise: Promise) {
         val uri = Uri.parse("package:" + ctx.packageName)
         val intent = when {
             kind == "overlay" -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri)
             kind == "exact" && Build.VERSION.SDK_INT >= 31 -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri)
-            kind == "sound" && Build.VERSION.SDK_INT >= 26 -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName)
+            kind == "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            kind == "battery" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            kind == "notifications" && Build.VERSION.SDK_INT >= 26 -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,ctx.packageName)
             else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
         }
         runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onSuccess { promise.resolve(null) }
+            .onFailure { promise.reject("OPEN_SETTINGS",it) }
     }
 }
 
