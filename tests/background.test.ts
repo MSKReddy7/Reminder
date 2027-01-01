@@ -48,7 +48,10 @@ test("headless checks run sequentially all day, including after completion", asy
     events,
     roll: () => {},
     options: { zone, minutes: defaults, pause: 0 },
-    refresh: async (id: string) => {
+    refresh: async (
+      id: string,
+      deadline?: number,
+    ): Promise<void | "deferred"> => {
       maxActive = Math.max(maxActive, ++active);
       await Promise.resolve();
       active--;
@@ -138,4 +141,19 @@ test("headless checks run sequentially all day, including after completion", asy
     calls.slice(44),
     accounts.filter((a) => a.enabled && a.id !== "leetcode").map((a) => a.id),
   );
+  now += 60000;
+  const order: string[] = [];
+  let retryDeadline: number | undefined;
+  model.refresh = async (id, deadline) => {
+    order.push(id);
+    if (id === "github" && !deadline) return "deferred";
+    if (deadline) retryDeadline = deadline;
+    await original(id);
+  };
+  await task!();
+  assert.equal(retryDeadline, now + 55000);
+  assert.deepEqual(order, [
+    ...accounts.filter((a) => a.enabled).map((a) => a.id),
+    "github",
+  ]);
 });

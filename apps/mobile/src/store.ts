@@ -7,7 +7,8 @@ import { createMMKV } from "react-native-mmkv";
 import * as SQLite from "expo-sqlite";
 import * as Secure from "expo-secure-store";
 import { QueryClient } from "@tanstack/react-query";
-import { adapter } from "../../../packages/platform-adapters";
+import { githubPoll } from "./githubPoll";
+import { adapter, UnchangedEvents } from "../../../packages/platform-adapters";
 import {
   autoAccounts,
   canSync,
@@ -68,7 +69,7 @@ type Model = Data & {
   busy: string[];
   save: (changes: Partial<Data>) => void;
   remove: (id: string) => void;
-  refresh: (id: string) => Promise<void>;
+  refresh: (id: string, deadline?: number) => Promise<void | "deferred">;
   record: (a: Account) => void;
   roll: () => void;
 };
@@ -147,21 +148,35 @@ export const useModel = create<Model>((set, get) => ({
   },
   remove(id) {
     db.runSync("DELETE FROM evidence WHERE account=?", id);
+    kv.remove("github-poll." + id);
     void Secure.deleteItemAsync("key." + id);
     get().save({ accounts: get().accounts.filter((a) => a.id !== id) });
     set({ events: load() });
   },
-  async refresh(id) {
+  async refresh(id, deadline) {
     const a = get().accounts.find((a) => a.id === id);
     if (!a || !a.enabled || get().busy.includes(id) || !canSync(a)) return;
     if (heatmapSite(a.platform) && a.error === blocked) return;
+    const poll =
+      a.platform === "github" ? githubPoll(kv, id, a.handle) : undefined;
+    if (
+      poll &&
+      poll.delay > 0 &&
+      Date.now() + poll.delay > (deadline ?? Date.now() + 3000)
+    )
+      return "deferred" as const;
     set({ busy: [...get().busy, id] });
     let patch: Partial<Account>;
     try {
+      if (poll?.delay)
+        await new Promise((resolve) => setTimeout(resolve, poll.delay));
+      if (!get().accounts.includes(a)) return;
       const key = await Secure.getItemAsync("key." + id);
       const { events, info } = await query.fetchQuery({
         queryKey: ["recent", id],
-        queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
+        queryFn: () =>
+          readAccount(a, get().options.zone, key ?? undefined, poll?.request),
+        networkMode: "always",
         retry: false,
         staleTime: 0,
       });
@@ -198,6 +213,7 @@ export const useModel = create<Model>((set, get) => ({
             else if (e.units !== 0) put(id, e);
           });
       });
+      poll?.finish(true);
       patch = {
         ...info,
         attempted: undefined,
@@ -206,10 +222,20 @@ export const useModel = create<Model>((set, get) => ({
       };
       reconcileHistory();
     } catch (e) {
-      patch = {
-        attempted: Date.now(),
-        error: e instanceof Error ? e.message : "API unavailable",
-      };
+      if (poll && e instanceof UnchangedEvents) {
+        poll.finish(true);
+        patch = { checked: Date.now(), attempted: undefined, error: undefined };
+      } else {
+        if (get().accounts.includes(a)) poll?.finish(false);
+        patch = {
+          attempted: Date.now(),
+          error: poll?.limited
+            ? "GitHub limit · retry scheduled"
+            : e instanceof Error
+              ? e.message
+              : "API unavailable",
+        };
+      }
     } finally {
       set({ busy: get().busy.filter((x) => x !== id) });
     }
@@ -340,7 +366,10 @@ export function backup() {
 export function erase() {
   void disconnect();
   const model = useModel.getState();
-  for (const a of model.accounts) void Secure.deleteItemAsync("key." + a.id);
+  for (const a of model.accounts) {
+    if (a.platform === "github") kv.remove("github-poll." + a.id);
+    void Secure.deleteItemAsync("key." + a.id);
+  }
   db.execSync("DELETE FROM archive;DELETE FROM evidence;");
   query.clear();
   model.save({
@@ -373,7 +402,10 @@ export function restore(json: string) {
       put(a.id, row.body);
     }
   });
-  for (const a of model.accounts) void Secure.deleteItemAsync("key." + a.id);
+  for (const a of model.accounts) {
+    if (a.platform === "github") kv.remove("github-poll." + a.id);
+    void Secure.deleteItemAsync("key." + a.id);
+  }
   query.clear();
   model.save({
     accounts: autoAccounts(value.accounts),

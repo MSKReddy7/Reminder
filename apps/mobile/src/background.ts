@@ -40,6 +40,16 @@ async function updateReminders(verifiedAt = 0) {
     JSON.stringify({
       ...o,
       verifiedAt,
+      refreshed: accounts.filter(
+        (a) =>
+          a.enabled &&
+          canSync(a) &&
+          !a.error &&
+          (a.checked ?? 0) >= checkSlot(verifiedAt) &&
+          (a.checked ?? 0) <= now,
+      ).length,
+      automaticCount: goals.filter((g) => g.automatic).length,
+      errors: accounts.filter((a) => a.enabled && canSync(a) && a.error).length,
       day,
       end: midnight(now, o.zone),
       paused: resting(day, o) || o.pause > now,
@@ -60,6 +70,7 @@ async function runCheck(force: boolean) {
   const now = Date.now(),
     slot = checkSlot(now);
   let failed = false;
+  const deferred: string[] = [];
   for (const { id } of useModel.getState().accounts) {
     const m = useModel.getState();
     const a = m.accounts.find((item) => item.id === id);
@@ -67,7 +78,17 @@ async function runCheck(force: boolean) {
     const last = Math.max(a.checked ?? 0, a.attempted ?? 0);
     if (!force && last >= slot && last <= Date.now()) continue;
     try {
-      await m.refresh(id);
+      if ((await m.refresh(id)) === "deferred") deferred.push(id);
+    } catch {
+      failed = true;
+    }
+  }
+  // Let other sources finish before waiting for GitHub's next allowed request.
+  const deadline = slot + 55000;
+  for (const id of deferred) {
+    if (Date.now() >= deadline) break;
+    try {
+      await useModel.getState().refresh(id, deadline);
     } catch {
       failed = true;
     }

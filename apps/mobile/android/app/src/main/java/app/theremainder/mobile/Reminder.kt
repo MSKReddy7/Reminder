@@ -75,7 +75,11 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             val prefs = state(ctx)
             prefs.edit().putString("snapshot", payload).apply()
             val verified = snapshot.optLong("verifiedAt")
-            if(verified>0) prefs.edit().putLong("verified",verified).apply()
+            if(verified>0) {
+                val summary = "${snapshot.optInt("refreshed")}/${snapshot.optInt("automaticCount")} refreshed, ${snapshot.optInt("errors")} errors"
+                prefs.edit().putLong("verified",verified).putString("summary",summary).apply()
+                android.util.Log.i("PracticeSync",summary)
+            }
             if (!prefs.getBoolean("timerMigrated",false)) {
                 WorkManager.getInstance(ctx).cancelUniqueWork("reconcile")
                 prefs.edit().putBoolean("timerMigrated",true).apply()
@@ -87,7 +91,7 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     @ReactMethod fun diagnostics(promise: Promise) {
         val enabled = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         val battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery\nLast background check: ${state(ctx).getLong("verified",0).let { if(it>0) java.util.Date(it).toString() else "Waiting" }}")
+        promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery\nLast background check: ${state(ctx).getLong("verified",0).let { if(it>0) java.util.Date(it).toString() else "Waiting" }}\n${state(ctx).getString("summary","")}")
     }
 
     @ReactMethod fun settings(kind: String) {
@@ -104,8 +108,15 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
 
 class ReminderWork(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
-        Handler(Looper.getMainLooper()).post { reconcile(applicationContext) }
-        return Result.success()
+        // Hold the worker until the next wakeup has been handed to WorkManager.
+        val handoff = java.util.concurrent.FutureTask<Unit> { reconcile(applicationContext) }
+        Handler(Looper.getMainLooper()).post(handoff)
+        return try {
+            handoff.get(20,TimeUnit.SECONDS)
+            Result.success()
+        } catch (_: java.util.concurrent.TimeoutException) {
+            Result.retry()
+        }
     }
 }
 
@@ -200,6 +211,13 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     // Keep network work independent of notification permissions, completion and quiet hours.
     val work = WorkManager.getInstance(c)
     if (goals.any { it.optBoolean("automatic",true) }) {
+        // Recover if the process dies between minute jobs. This is independent of alerts.
+        if (!prefs.getBoolean("recovery",false)) {
+            work.enqueueUniquePeriodicWork("practice-recovery",ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<ReminderWork>(15,TimeUnit.MINUTES)
+                    .setInitialDelay(15,TimeUnit.MINUTES).build())
+            prefs.edit().putBoolean("recovery",true).apply()
+        }
         val slot = Policy.checkSlot(now)
         val due = slot + 60000L
         if (prefs.getLong("backup",0)!=due) {
@@ -215,7 +233,9 @@ internal fun reconcile(c: Context, force: Boolean = false) {
             work.enqueueUniqueWork("practice-check",ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<PracticeCheck>().setInputData(workDataOf("force" to force)).build())
         }
-    } else if (prefs.contains("backup")) {
+    } else if (prefs.contains("backup") || prefs.contains("recovery")) {
+        prefs.edit().remove("recovery").apply()
+        work.cancelUniqueWork("practice-recovery")
         prefs.edit().remove("backup").remove("requested").apply()
         work.cancelAllWorkByTag("practice-minute")
     }

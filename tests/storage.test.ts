@@ -17,12 +17,14 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
   const prefs = new Map<string, string>();
   install("react-native-mmkv", {
     createMMKV: () => ({
+      remove: (k: string) => prefs.delete(k),
       getString: (k: string) => prefs.get(k),
       set: (k: string, v: string) => prefs.set(k, v),
     }),
   });
   install("expo-secure-store", {
     getItem: () => null,
+    getItemAsync: async () => null,
     deleteItemAsync: async () => {},
   });
   install("expo-sqlite", {
@@ -106,5 +108,69 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
   assert.equal(backup().rows.length, 1);
   assert.equal(useModel.getState().archive.length, 2);
   assert.equal(useModel.getState().options.alarm, false);
+  // The mobile store must not replace good evidence or show a false limit on a cached poll.
+  let at = now + 86400000 + 1000;
+  time.mock.mockImplementation(() => at);
+  let calls = 0,
+    validator = "";
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      calls++;
+      validator = new Headers(init.headers).get("If-None-Match") ?? "";
+      if (calls === 1)
+        return Response.json(
+          [
+            {
+              id: "42",
+              type: "PushEvent",
+              created_at: new Date(at).toISOString(),
+              repo: { name: "a/b" },
+            },
+          ],
+          { headers: { ETag: 'W/"v1"', "X-Poll-Interval": "60" } },
+        );
+      if (calls === 3)
+        return new Response(null, {
+          status: 403,
+          headers: {
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(Math.floor(at / 1000) + 180),
+            date: new Date(at).toUTCString(),
+          },
+        });
+      return new Response(null, { status: 304 });
+    },
+  );
+  const refresh = () => useModel.getState().refresh("2");
+  const gh = () => useModel.getState().accounts.find((a) => a.id === "2")!;
+  await refresh();
+  assert.equal(gh().error, undefined);
+  assert.equal(gh().checked, at);
+  at += 30000;
+  await refresh();
+  assert.equal(calls, 1);
+  assert.equal(gh().error, undefined);
+  at += 30000;
+  await refresh();
+  assert.equal(validator, 'W/"v1"');
+  assert.equal(gh().checked, at);
+  assert.ok(
+    useModel
+      .getState()
+      .events.some((e) => e.id === "42" || e.id.endsWith("42")),
+  );
+  at += 60000;
+  await refresh();
+  assert.match(gh().error!, /retry scheduled/);
+  at += 120000;
+  await refresh();
+  assert.equal(calls, 3);
+  at += 61000;
+  await refresh();
+  assert.equal(calls, 4);
+  assert.equal(gh().error, undefined);
+  assert.equal(gh().checked, at);
   db.close();
 });

@@ -48,6 +48,7 @@ export interface Adapter {
   recent: (handle: string, key?: string) => Promise<Evidence[]>;
   daily: typeof progress;
 }
+export class UnchangedEvents extends Error {}
 const pending = new Map<string, Promise<Evidence[]>>(),
   next = new Map<string, number>();
 export function adapter(
@@ -61,8 +62,7 @@ export function adapter(
       : rules(platform)[0] === "manual"
         ? "manual"
         : "public";
-  const minSeconds =
-    platform === "github" ? 65 : platform === "codeforces" ? 3 : 60;
+  const minSeconds = platform === "codeforces" ? 3 : 60;
   const validate = (h: string) =>
     auth === "manual" || (/^[a-zA-Z0-9_.-]{1,64}$/.test(h) && !/^\.+$/.test(h));
   async function load(handle: string, key?: string) {
@@ -117,6 +117,8 @@ export function adapter(
       }).catch(() => {
         throw Error("Offline or unreachable");
       });
+      if (platform === "github" && res.status === 304)
+        throw new UnchangedEvents();
       const wait = Math.max(
         Number(res.headers.get("x-poll-interval")) || 0,
         Number(res.headers.get("retry-after")) || 0,

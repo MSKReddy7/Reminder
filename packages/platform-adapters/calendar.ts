@@ -123,7 +123,8 @@ export async function calendar(
     }).catch(() => {
       throw Error("Offline or unreachable");
     });
-    if (heatmap && ([401, 403, 429].includes(res.status) || res.redirected))
+    if (res.status === 429) throw Error("Rate limited");
+    if (heatmap && ([401, 403].includes(res.status) || res.redirected))
       throw Error(blocked);
     if (!res.ok) throw Error("Calendar request failed (" + res.status + ")");
     if (heatmap)
