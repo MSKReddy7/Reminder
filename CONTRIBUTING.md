@@ -4,7 +4,7 @@ Thanks for helping people keep track of daily practice. Fixes to platform adapte
 
 ## Before you start
 
-Search [issues](https://github.com/MSKReddy7/Reminder-/issues) for the same problem. Small fixes can go straight to a pull request. For changes to permissions, storage, data collection or reminder behavior, describe the intended experience and trade-offs in an issue first.
+Search [issues](https://github.com/MSKReddy7/Reminder/issues) for the same problem. Small fixes can go straight to a pull request. For changes to permissions, storage, data collection or reminder behavior, describe the intended experience and trade-offs in an issue first.
 
 Use synthetic handles and responses. Keep account activity, tokens, signed builds, keystores, database exports and unredacted logs out of commits and reports. For security issues, use GitHub's private vulnerability reporting option if available. Otherwise ask a maintainer for a private contact without posting sensitive details.
 
@@ -12,12 +12,12 @@ Use synthetic handles and responses. Keep account activity, tokens, signed build
 
 Use Node.js 22 LTS with npm, Git and JDK 17. For Android, install Android Studio, platform 36, build tools 36.0.0, platform tools, CMake 3.22.1 and NDK 27.1.12297006. Accept the SDK licenses. A short checkout path helps avoid Windows native build path limits.
 
-Fork [MSKReddy7/Reminder-](https://github.com/MSKReddy7/Reminder-/fork) and substitute your GitHub username below.
+Fork [MSKReddy7/Reminder](https://github.com/MSKReddy7/Reminder/fork) and substitute your GitHub username below.
 
 ```sh
-git clone https://github.com/YOUR-USERNAME/Reminder-.git
-cd Reminder-
-git remote add upstream https://github.com/MSKReddy7/Reminder-.git
+git clone https://github.com/YOUR-USERNAME/Reminder.git
+cd Reminder
+git remote add upstream https://github.com/MSKReddy7/Reminder.git
 git switch -c fix/dock-hint
 npm ci
 npm run generate

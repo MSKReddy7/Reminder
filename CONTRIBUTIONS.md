@@ -1,6 +1,6 @@
 # Where to contribute
 
-Start with the [setup and pull request guide](CONTRIBUTING.md). These examples are ideas for contributions, not assigned tasks. Check [open issues](https://github.com/MSKReddy7/Reminder-/issues) to see what others are working on.
+Start with the [setup and pull request guide](CONTRIBUTING.md). These examples are ideas for contributions, not assigned tasks. Check [open issues](https://github.com/MSKReddy7/Reminder/issues) to see what others are working on.
 
 | Area | Start here | Example contribution |
 | --- | --- | --- |

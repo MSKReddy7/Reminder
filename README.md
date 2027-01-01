@@ -4,9 +4,9 @@
   <p><strong>See what’s left to practise today.</strong><br>
   Track coding, GitHub activity and typing goals on Android. Reminders stop when you finish.</p>
   <p>
-    <a href="https://github.com/MSKReddy7/Reminder-/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MSKReddy7/Reminder-?color=49c998&amp;label=Download"></a>
+    <a href="https://github.com/MSKReddy7/Reminder/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MSKReddy7/Reminder?color=49c998&amp;label=Download"></a>
     <img alt="Android 8 and later" src="https://img.shields.io/badge/Android-8%2B-49c998">
-    <a href="https://github.com/MSKReddy7/Reminder-/actions/workflows/check.yml"><img alt="Build and tests" src="https://github.com/MSKReddy7/Reminder-/actions/workflows/check.yml/badge.svg"></a>
+    <a href="https://github.com/MSKReddy7/Reminder/actions/workflows/check.yml"><img alt="Build and tests" src="https://github.com/MSKReddy7/Reminder/actions/workflows/check.yml/badge.svg"></a>
   </p>
   <p><a href="#install">Install</a> · <a href="#platforms">Platforms</a> · <a href="#daily-schedule">Schedule</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 </div>
@@ -18,7 +18,7 @@
 
 ## Install
 
-1. Download the **ARM64 APK** from [Releases](https://github.com/MSKReddy7/Reminder-/releases/latest) on an Android 8.0+ phone. Choose the APK under **Assets**. The source archives are for developers.
+1. Download the **ARM64 APK** from [Releases](https://github.com/MSKReddy7/Reminder/releases/latest) on an Android 8.0+ phone. Choose the APK under **Assets**. The source archives are for developers.
 2. Open the file. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off afterward.
 3. Open **Reminder**. The setup screen skips permissions you already granted. You can return to **Settings → Permissions** later.
 4. In **Platforms**, add a public username, choose what counts and set a daily target. Repeat for each goal. Disable accounts you want to leave out.
@@ -98,4 +98,4 @@ The Android client uses React Native, Expo, TypeScript and Kotlin. WorkManager h
 
 The downloadable build is for Android ARM64. The repository also contains experimental iOS and Live Activity code that requires separate device validation.
 
-[Report a bug](https://github.com/MSKReddy7/Reminder-/issues/new/choose) · [Request a feature](https://github.com/MSKReddy7/Reminder-/issues/new/choose)
+[Report a bug](https://github.com/MSKReddy7/Reminder/issues/new/choose) · [Request a feature](https://github.com/MSKReddy7/Reminder/issues/new/choose)

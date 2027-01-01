@@ -1,6 +1,6 @@
 # Release notes
 
-## [1.3.5](https://github.com/MSKReddy7/Reminder-/releases/tag/v1.3.5)
+## [1.3.5](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.5)
 
 **Reminder for Android** brings daily practice goals, background profile checks and a floating countdown into one app. It works without a separate Reminder account.
 
@@ -26,4 +26,4 @@ Check your time zone and enabled goals. Android battery restrictions and provide
 - APK SHA-256 `f90d18f49e6b1456f8ff30ab166b86aaf9c6ec146360bef78de552906fb937fa`
 - Signing certificate SHA-256 `3790dd44a91eec804a98bf82b96953ea938d96e913eda930d368426e5b6d4fd0`
 
-[Setup and screenshots](https://github.com/MSKReddy7/Reminder-#install) · [Report an issue](https://github.com/MSKReddy7/Reminder-/issues/new/choose)
+[Setup and screenshots](https://github.com/MSKReddy7/Reminder#install) · [Report an issue](https://github.com/MSKReddy7/Reminder/issues/new/choose)
