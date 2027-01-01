@@ -1,50 +1,101 @@
-# Reminder
+<div align="center">
+  <img src="docs/screenshots/mark.svg" width="84" alt="">
+  <h1>Reminder</h1>
+  <p><strong>See what’s left to practise today.</strong><br>
+  Track coding, GitHub activity and typing goals on Android. Reminders stop when you finish.</p>
+  <p>
+    <a href="https://github.com/MSKReddy7/Reminder-/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MSKReddy7/Reminder-?color=49c998&amp;label=Download"></a>
+    <img alt="Android 8 and later" src="https://img.shields.io/badge/Android-8%2B-49c998">
+    <a href="https://github.com/MSKReddy7/Reminder-/actions/workflows/check.yml"><img alt="Build and tests" src="https://github.com/MSKReddy7/Reminder-/actions/workflows/check.yml/badge.svg"></a>
+  </p>
+  <p><a href="#install">Install</a> · <a href="#platforms">Platforms</a> · <a href="#daily-schedule">Schedule</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+</div>
 
-Android-first development build for daily practice accountability. The local app works without a server account. An optional self-hosted service checks public accounts when the phone is closed. This repository is under development. See [validation and remaining work](docs/testing.md) before using alarms or deploying.
+| Today | History |
+|:---:|:---:|
+| <img src="docs/screenshots/today.png" width="365" alt="Today with seven of eight goals complete and the compact countdown at the camera"> | <img src="docs/screenshots/history.png" width="365" alt="History showing a 52-week activity calendar, streaks and completion rates"> |
+| Filter goals by pending or done. | Review streaks and weekly, monthly and yearly totals. |
 
-- [Platform and native feasibility, architectural decisions and references](docs/feasibility.md)
-- [Local storage, verification, platform adapters and permissions](docs/architecture.md)
-- [Backend deployment and API](docs/api.md)
-- [Test commands, limitations and device test plan](docs/testing.md)
+## Install
 
-## Windows development
+1. Download the **ARM64 APK** from [Releases](https://github.com/MSKReddy7/Reminder-/releases/latest) on an Android 8.0+ phone. Choose the APK under **Assets**. The source archives are for developers.
+2. Open the file. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off afterward.
+3. Open **Reminder**. The setup screen skips permissions you already granted. You can return to **Settings → Permissions** later.
+4. In **Platforms**, add a public username, choose what counts and set a daily target. Repeat for each goal. Disable accounts you want to leave out.
+5. Check your time zone under **Settings → Daily schedule**. The default is `Asia/Kolkata`. Open **Today** and tap refresh to check the first results.
 
-Use a short path on an NTFS drive. Install Git, Node 22 LTS or compatible newer Node with npm, Android Studio, JDK 17, Android platform 36, build tools 36.0.0, platform tools, CMake 3.22.1 and NDK 27.1.12297006. Use SDK Manager to accept required licenses. Enable hardware virtualization for the emulator or connect an authorized USB debug device.
+To update, install a newer signed APK over the existing app. If Android reports a signing conflict, export a JSON backup before considering an uninstall. Uninstalling removes local data.
 
-Run from the repository root in PowerShell. Set JAVA_HOME to your actual JDK 17 directory.
+## Platforms
 
-```powershell
-$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
-$env:JAVA_HOME="C:\Program Files\Java\jdk-17"
-$env:Path="$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
-npm.cmd ci
-npm.cmd run generate
-npm.cmd run check
-npm.cmd test
-adb devices
-npm.cmd run android
-```
+Reminder checks each supported service directly. You can track several accounts on one platform. No Reminder account or self-hosted server is required.
 
-Use `npm.cmd start -w mobile` to restart Metro for an installed development build. Expo Go cannot load these bridges. Keep the checked-in Android project. A clean Expo prebuild would replace native edits. Do not commit generated credentials.
+| Platform | What counts |
+| --- | --- |
+| LeetCode, CodeChef, GeeksforGeeks, HackerRank, TakeUForward | Daily activity from each site's public submission calendar. A submission count does not guarantee an accepted solution. |
+| Codeforces | Accepted submissions, all submissions or unique problems. |
+| GitHub | Public pushes, pull request events, issue events or any public event. One push counts once, even with multiple commits. |
+| Monkeytype | Increases in the public completed-test count after the first daily reading. An optional ApeKey enables timestamped results and speed, accuracy and duration filters. |
+| Codewars | Unique completed kata. |
+| Manual goals | HackerEarth, AtCoder, Exercism, SPOJ, CSES, Code360, InterviewBit, Project Euler and custom practice links. |
 
-On first launch, review missing permissions one at a time or choose Set up later. Then choose platforms. Set a public username or manual label, rule and target. Open Settings to configure the IANA time zone, stage times, quiet hours and permissions. Test on the actual device before relying on delivery. The default time zone is Asia/Kolkata. Settings → Daily schedule has three editable starts and repeat intervals. Settings → Profile refresh sets the interval for unfinished automatic goals in whole minutes, starting at one minute. Checks are sequential and the schedule resets at local midnight. Short alert intervals align to minute multiples within each hour. Intervals of an hour or longer use the start of the period. Completed accounts rest until the configured calendar date changes in either direction. Manual refresh remains available. Pending goals get silent clearable notifications hourly from noon, then hourly alarm notifications from 17:30. At 23:00 notifications stop and the [island](docs/floating-dock.md) expands and rings every ten minutes through 23:59. Clearing the notification or minimizing the island silences that occurrence. The next alert remains on the clock. The last period rings even while locked. Use Settings → Daily schedule → Silence current alarm if the overlay is unavailable. Completion, quiet hours and midnight silence reminders. Android may delay or interrupt background work and playback. Force-stop suspends work until the app is reopened.
+Some calendars use unofficial public pages. Review [provider restrictions](docs/feasibility.md) before enabling those checks. Public results can arrive late. A hidden profile, a changed site layout or a provider rate limit can delay verification. GitHub polling uses cached responses and respects the provider's retry window. A GitHub event only counts toward a GitHub goal.
 
-## APK and AAB
+## Daily schedule
 
-```powershell
-Set-Location apps/mobile/android
-$env:NODE_ENV="development"
-.\gradlew.bat :app:assembleDebug
-$env:NODE_ENV="production"
-.\gradlew.bat :app:assembleRelease :app:bundleRelease
-```
+Android checks unfinished automatic goals one after another, even when the app is closed. Set a whole-minute interval in **Settings → Profile refresh**. The default is one minute. Values of 1,440 minutes or more schedule the next check at midnight. Completed profiles rest until the calendar date changes in your selected time zone. You can still refresh manually.
 
-Find artifacts in `app/build/outputs/apk` and `app/build/outputs/bundle`. Debug requires Metro. For a single emulator use `-PreactNativeArchitectures=x86_64`. Release outputs are unsigned by default. Use Android Studio's Generate Signed Bundle or APK with an external upload key, store credentials outside Git and verify the signing certificate and application ID before internal testing. Do not distribute debug builds.
+| Default time | What happens while a goal is pending | Repeat |
+| --- | --- | --- |
+| Noon to 5:30 PM | A silent notification shows progress. Swipe it away to clear it. | 60 minutes |
+| 5:30 PM to 11 PM | A notification rings. Clearing it silences that alarm. | 60 minutes |
+| 11 PM to midnight | The floating dock expands and rings without a reminder notification. Tap to snooze. | 10 minutes |
 
-## iOS development on macOS
+Edit all three starts and intervals in **Daily schedule**. Intervals under an hour follow clock multiples. For example, a 20-minute interval rings at :00, :20 and :40 within its period. Longer intervals start at the period boundary. Snoozing at 11:03 PM leaves the next 11:10 PM alarm in place.
 
-Install Xcode with iOS 26 SDK, CocoaPods and the same Node dependencies. In apps/mobile run `npx expo prebuild --platform ios`. The local PracticeKit module lives under modules/remainder/ios. The Expo plugin adds the PracticeWidget Live Activity extension. Open the generated workspace and verify its source membership and embedding. Select a development team, assign unique bundle identifiers, embed the extension, and verify NSSupportsLiveActivities and NSAlarmKitUsageDescription in the app Info.plist. For push also enable Push Notifications and Background Modes → Remote notifications. Run `npx expo run:ios --device` and test on supported hardware. Archive through Xcode after validation. Do not regenerate the extension project after configuring it without saving your work.
+All selected goals complete? Alerts stop. You can also set quiet hours, weekly rest days, vacation mode or a one-hour pause. If the screen is locked, the last alarm can sound even when the dock cannot appear. Open **Settings → Daily schedule → Silence current alarm** to stop it.
 
-## Repository
+| Floating dock | Live countdowns |
+|:---:|:---:|
+| <img src="docs/screenshots/dock.png" width="365" alt="Manually opened dock showing one unfinished platform, progress and Tap anywhere to close"> | <img src="docs/screenshots/countdown.png" width="365" alt="Next alarm and next refresh showing the scheduled time and seconds remaining"> |
+| Tap the pill to expand. The clock separators blink and the icons show unfinished goals. | The bottom of Today shows each scheduled time and a countdown in seconds. |
 
-npm workspaces hold the React Native app, Fastify process, shared evidence types, adapter registry and pure reminder engine. PostgreSQL migrations live in prisma/migrations. The Windows workspace uses local Git on main. No GitHub destination or distribution signing identity is assumed.
+The dock says **close** when you open it and **snooze** while an alarm is ringing. Both return to the compact pill. Adjust the position, size, typography, colors, icons, progress bar, animation and tap behavior in [Floating dock settings](docs/floating-dock.md). Preview changes without changing your goals.
+
+<details>
+<summary><strong>See phone screenshots of Settings and Daily schedule</strong></summary>
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="39%" alt="Settings showing permissions, refresh, rest days, floating dock and data controls">
+  <img src="docs/screenshots/schedule.png" width="39%" alt="Daily schedule with three editable periods and a time zone selector">
+</p>
+
+Choose AMOLED, dark, light or system appearance. Screenshots are cropped from a physical Android phone. They show different days and times.
+
+</details>
+
+## Privacy and permissions
+
+| Android access | What it enables |
+| --- | --- |
+| Notifications | Progress and alarm notifications during the first two periods. |
+| Alarms & reminders | Scheduling alerts at the selected times. |
+| Display over other apps | Showing the dock outside Reminder. |
+| Island accessibility | Optional overlay above the status bar for easier taps. The service does not read screen content or perform gestures. |
+| Battery exemption | May reduce background delays at the cost of battery life. |
+
+Android can delay background jobs or interrupt playback. After a force-stop, reopen Reminder. If checks are late, review battery restrictions and the last successful refresh before shortening the interval.
+
+Goals, settings and history are stored locally. Automatic checks send the relevant handle to the selected service. The optional [verification server](docs/api.md) requires separate configuration. **Settings → Local data** exports CSV summaries or a JSON backup. Backups contain personal activity. Restoring JSON replaces local records and requires re-entering credentials. Keep exports private.
+
+## Development
+
+The Android client uses React Native, Expo, TypeScript and Kotlin. WorkManager handles background checks and AlarmManager schedules reminders. SQLite stores activity history. The optional Fastify service uses PostgreSQL, Redis and BullMQ.
+
+- [Build locally and run checks](CONTRIBUTING.md) · [Contribution ideas](CONTRIBUTIONS.md)
+- [Architecture and data storage](docs/architecture.md) · [Platform limitations](docs/feasibility.md)
+- [Testing and device checklist](docs/testing.md) · [Release notes](CHANGELOG.md)
+
+The downloadable build is for Android ARM64. The repository also contains experimental iOS and Live Activity code that requires separate device validation.
+
+[Report a bug](https://github.com/MSKReddy7/Reminder-/issues/new/choose) · [Request a feature](https://github.com/MSKReddy7/Reminder-/issues/new/choose)
