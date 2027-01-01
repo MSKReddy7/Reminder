@@ -101,6 +101,7 @@ export default function Platforms({ navigation }: any) {
         await Secure.setItemAsync("key." + uid, key.trim());
       const a = {
         ...old,
+        attempted: undefined,
         checked: undefined,
         error: undefined,
         platform: p,
@@ -144,17 +145,15 @@ export default function Platforms({ navigation }: any) {
           <T color={c.dim}>
             {r === "manual"
               ? "Manual verification only. Log each completed activity from Today."
-              : r === "Saved heatmap"
-                ? "Import your saved profile HTML from Today to count its heatmap. No automatic website checks."
-                : r === "Daily submissions"
-                  ? "Uses the site’s submission calendar. All attempts count, regardless of verdict. LeetCode uses UTC dates."
-                  : p === "github"
-                    ? "Public events can arrive late. Any counts all public events."
-                    : p === "codewars"
-                      ? "Unique kata completions only."
-                      : p === "monkeytype"
-                        ? "Without an ApeKey we track increases in your public test count after the first check each day. Add your own key for exact results and WPM."
-                        : "Accepted includes fresh submissions to previously solved problems."}
+              : r === "Daily submissions"
+                ? "Uses the site’s submission calendar. All attempts count, regardless of verdict. LeetCode uses UTC dates."
+                : p === "github"
+                  ? "Public events can arrive late. Any counts all public events."
+                  : p === "codewars"
+                    ? "Unique kata completions only."
+                    : p === "monkeytype"
+                      ? "Without an ApeKey we track increases in your public test count after the first check each day. Add your own key for exact results and WPM."
+                      : "Accepted includes fresh submissions to previously solved problems."}
           </T>
           {p === "custom" && (
             <>
@@ -196,16 +195,10 @@ export default function Platforms({ navigation }: any) {
               <Button key={x} label={x} active={x === r} on={() => rule(x)} />
             ))}
           </Row>
-          {r !== "Saved heatmap" && (
-            <Field label="Daily target · 1–500" value={t} set={target} />
-          )}
+          <Field label="Daily target · 1–500" value={t} set={target} />
           <Row>
-            <Button
-              label={r === "Saved heatmap" ? "Save profile" : "Save goal"}
-              active
-              on={() => save()}
-            />
-            {r !== "manual" && r !== "Saved heatmap" && (
+            <Button label="Save goal" active on={() => save()} />
+            {r !== "manual" && (
               <Button label="Test connection" on={() => save(true)} />
             )}
             <Button label="Cancel" on={() => choose("")} />
@@ -311,17 +304,15 @@ export default function Platforms({ navigation }: any) {
                 <View style={{ flex: 1, gap: 3 }}>
                   <T bold>{label}</T>
                   <T color={c.dim} size={13}>
-                    {rules(platform)[0] === "Saved heatmap"
-                      ? "Saved heatmap"
-                      : rules(platform)[0] === "Daily submissions"
-                        ? "Submission calendar"
-                        : platform === "monkeytype"
-                          ? "Public profile or ApeKey"
-                          : rules(platform)[0] === "manual"
-                            ? "Manual"
-                            : adapter(platform).auth === "public"
-                              ? "Public API"
-                              : "ApeKey"}
+                    {rules(platform)[0] === "Daily submissions"
+                      ? "Submission calendar"
+                      : platform === "monkeytype"
+                        ? "Public profile or ApeKey"
+                        : rules(platform)[0] === "manual"
+                          ? "Manual"
+                          : adapter(platform).auth === "public"
+                            ? "Public API"
+                            : "ApeKey"}
                   </T>
                 </View>
                 <Plus size={20} color={c.green} />

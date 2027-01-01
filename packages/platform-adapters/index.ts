@@ -25,10 +25,9 @@ export function rules(id: string) {
     case "gfg":
     case "leetcode":
     case "hackerrank":
-      return ["Daily submissions"];
     case "codechef":
     case "tuf":
-      return ["Saved heatmap"];
+      return ["Daily submissions"];
     case "codeforces":
       return ["accepted", "any", "unique"];
     case "github":
@@ -59,7 +58,7 @@ export function adapter(
   const auth =
     platform === "monkeytype"
       ? "ApeKey"
-      : ["manual", "Saved heatmap"].includes(rules(platform)[0])
+      : rules(platform)[0] === "manual"
         ? "manual"
         : "public";
   const minSeconds =

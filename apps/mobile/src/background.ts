@@ -1,7 +1,5 @@
-import {
-  profileOnly,
-  canSync,
-} from "../../../packages/platform-adapters/profiles";
+import { autoDelay } from "../../../packages/platform-adapters/calendar";
+import { canSync } from "../../../packages/platform-adapters/profiles";
 import * as Background from "expo-background-task";
 import { Platform } from "react-native";
 import * as Tasks from "expo-task-manager";
@@ -26,7 +24,7 @@ async function updateReminders() {
     now = Date.now(),
     day = clock(now, o.zone).day;
   const goals = accounts
-    .filter((a) => a.enabled && !profileOnly(a))
+    .filter((a) => a.enabled)
     .map((a) => ({
       name: a.name,
       url: a.url,
@@ -51,7 +49,10 @@ Tasks.defineTask(localTask, async () => {
       m.accounts
         .filter(
           (a) =>
-            a.enabled && canSync(a) && Date.now() - (a.checked ?? 0) >= 300000,
+            a.enabled &&
+            canSync(a) &&
+            Date.now() - (a.attempted ?? a.checked ?? 0) >=
+              Math.max(300000, autoDelay(a)),
         )
         .map((a) => m.refresh(a.id)),
     );

@@ -5,10 +5,10 @@ A manual entry is a user assertion. Public visibility alone does not establish p
 | Platform | Decision | Evidence and limits |
 |---|---|---|
 | LeetCode | Submission calendar | User-supplied matchedUser GraphQL request. UTC day totals include attempts. No guaranteed third-party API contract. [Terms](https://leetcode.com/terms/) restrict crawling. |
-| CodeChef | Local saved HTML heatmap | [Terms](https://www.codechef.com/terms) prohibit scraping. No authorized submission feed confirmed. |
+| CodeChef | Public profile heatmap, unofficial | [Terms](https://www.codechef.com/terms) prohibit scraping. No authorized submission feed confirmed. |
 | Codeforces | Automatic | [user.status](https://codeforces.com/apiHelp/methods) public handle, creationTimeSeconds, id, OK verdict. Throttle shared IP. |
 | GeeksforGeeks | Submission calendar | User-supplied monthly practice API request. Only the requested month is loaded. |
-| TakeUForward | Local saved HTML heatmap | [Automated access restrictions](https://takeuforward.org/terms-and-conditions) |
+| TakeUForward | Public profile heatmap, unofficial | [Automated access restrictions](https://takeuforward.org/terms-and-conditions) |
 | Monkeytype | Conditional | [Results API](https://api.monkeytype.com/docs) supports a public profile counter. Full result access requires owner's ApeKey, key-wide limits. Never take account passwords. |
 | HackerRank | Submission calendar | User-supplied submission_histories JSON request for the configured handle only. Availability may change. |
 | HackerEarth | Manual | Assessment credentials do not grant general practice access |

@@ -1,29 +1,7 @@
-import { getDocumentAsync } from "expo-document-picker";
-import { File } from "expo-file-system";
-import { importHeatmap } from "./store";
-import type { Account } from "../../../packages/shared-types";
-async function loadHeatmap(a: Account) {
-  try {
-    const chosen = await getDocumentAsync({
-      type: ["text/html", "text/plain"],
-      copyToCacheDirectory: true,
-    });
-    if (chosen.canceled) return;
-    const f = new File(chosen.assets[0].uri);
-    try {
-      if (f.size > 10000000) throw Error("Choose an HTML file under 10 MB");
-      const count = importHeatmap(a, await f.text());
-      Alert.alert(a.name, count + " submissions today in the saved heatmap");
-    } finally {
-      if (f.exists) f.delete();
-    }
-  } catch (e) {
-    Alert.alert(
-      "Could not import",
-      e instanceof Error ? e.message : "Check the saved HTML file",
-    );
-  }
-}
+import {
+  autoDelay,
+  heatmapSite,
+} from "../../../packages/platform-adapters/calendar";
 import { localRefresh } from "./background";
 import React, { useEffect, useState, useMemo } from "react";
 import {
@@ -77,7 +55,6 @@ import {
 import { catalog } from "../../../packages/platform-adapters";
 import {
   canSync,
-  profileOnly,
   profileLink,
 } from "../../../packages/platform-adapters/profiles";
 import { useModel, query, resting, sync } from "./store";
@@ -130,7 +107,7 @@ function useDaily() {
       ...a,
       ...progress(a, m.events, now, o.zone),
     }));
-  const pending = goals.filter((a) => !a.done && !profileOnly(a)),
+  const pending = goals.filter((a) => !a.done),
     done = goals.filter((a) => a.done).length;
   const paused = resting(day, o) || o.pause > now;
   const plan = stage(minute, paused ? 0 : pending.length, o.minutes);
@@ -182,8 +159,8 @@ function Monitor() {
           if (
             account.enabled &&
             canSync(account) &&
-            Date.now() - (account.checked ?? 0) >
-              (account.rule === "Daily submissions" ? 900000 : 65000)
+            Date.now() - (account.attempted ?? account.checked ?? 0) >
+              autoDelay(account)
           )
             void model.refresh(account.id);
         }
@@ -207,9 +184,7 @@ function Monitor() {
     end,
     day,
     paused,
-    goals: goals
-      .filter((a) => !profileOnly(a))
-      .map((a) => ({ name: a.name, url: a.url, done: a.done })),
+    goals: goals.map((a) => ({ name: a.name, url: a.url, done: a.done })),
   });
   useEffect(() => {
     const reconcile = () =>
@@ -227,19 +202,13 @@ function Monitor() {
     for (const a of goals.filter((x) => !x.done)) {
       if (
         canSync(a) &&
-        now - (a.checked ?? 0) >=
-          Math.max(
-            plan.poll * 60000,
-            a.rule === "Daily submissions" ? 900000 : 65000,
-          )
+        now - (a.attempted ?? a.checked ?? 0) >=
+          Math.max(plan.poll * 60000, autoDelay(a))
       ) {
         const last = query.getQueryState(["recent", a.id])?.errorUpdatedAt ?? 0;
         if (
           now - last >=
-          Math.max(
-            a.rule === "Daily submissions" ? 900000 : 120000,
-            plan.poll * 60000,
-          )
+          Math.max(Math.max(autoDelay(a), 120000), plan.poll * 60000)
         )
           void m.refresh(a.id);
       }
@@ -300,9 +269,7 @@ function Today({ navigation }: any) {
   const go = (screen: string) => () => navigation.navigate(screen);
   const tracked = pending.length + done;
   const show = goals.filter(
-    (a) =>
-      filter === "All" ||
-      (filter === "Done" ? a.done : !a.done && !profileOnly(a)),
+    (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
   );
   const next = o.minutes.find(
     (start, i) =>
@@ -583,11 +550,6 @@ function Today({ navigation }: any) {
               paddingHorizontal: 14,
             }}
           >
-            {filter === "All" && tracked < goals.length && (
-              <T size={13} color={c.dim} style={{ paddingTop: 14 }}>
-                {goals.length - tracked} saved heatmaps · no background checks
-              </T>
-            )}
             {show.length === 0 && (
               <View style={{ padding: 22, alignItems: "center" }}>
                 <T color={c.dim}>
@@ -622,10 +584,10 @@ function Today({ navigation }: any) {
                 ? "Syncing…"
                 : (a.error ??
                   (a.done
-                    ? "Completed"
-                    : profileOnly(a)
-                      ? "Import heatmap"
-                      : source));
+                    ? a.rule === "Daily submissions"
+                      ? a.count + " submitted · Done"
+                      : "Completed"
+                    : source));
               return (
                 <Reveal
                   key={a.id}
@@ -687,7 +649,7 @@ function Today({ navigation }: any) {
                               {a.handle} · {subtitle}
                             </T>
                           </View>
-                          {profileOnly(a) && !a.done ? null : a.done ? (
+                          {a.done ? (
                             <CircleCheck size={21} color={c.green} />
                           ) : (
                             <T bold size={14}>
@@ -719,48 +681,27 @@ function Today({ navigation }: any) {
                   </View>
                   {expanded && (
                     <Reveal style={{ gap: 12, paddingBottom: 18 }}>
-                      {!profileOnly(a) && (
+                      <View
+                        style={{
+                          height: 4,
+                          backgroundColor: c.line,
+                          borderRadius: 3,
+                        }}
+                      >
                         <View
                           style={{
                             height: 4,
-                            backgroundColor: c.line,
                             borderRadius: 3,
+                            backgroundColor: c.green,
+                            width: `${Math.min(100, (100 * a.count) / a.target)}%`,
                           }}
-                        >
-                          <View
-                            style={{
-                              height: 4,
-                              borderRadius: 3,
-                              backgroundColor: c.green,
-                              width: `${Math.min(100, (100 * a.count) / a.target)}%`,
-                            }}
-                          />
-                        </View>
-                      )}
+                        />
+                      </View>
                       <T bold size={14} color={a.done ? c.green : c.fg}>
-                        {a.done
-                          ? "Completed"
-                          : profileOnly(a)
-                            ? "Saved page"
-                            : a.error
-                              ? "Unknown"
-                              : "Pending"}{" "}
+                        {a.done ? "Completed" : a.error ? "Unknown" : "Pending"}{" "}
                         · {a.manual ? "Manual entry" : a.rule}
                       </T>
-                      {profileOnly(a) ? (
-                        <>
-                          <T color={c.dim}>
-                            Open your profile and save its HTML with the
-                            heatmap. Import it here to count submissions
-                            locally. This site does not support background
-                            checks.
-                          </T>
-                          <Button
-                            label="Import saved HTML"
-                            on={() => loadHeatmap(a)}
-                          />
-                        </>
-                      ) : a.rule === "manual" ? (
+                      {a.rule === "manual" ? (
                         <T size={13} color={c.dim}>
                           Open your profile to check activity, then log each
                           practice session here.
@@ -769,7 +710,9 @@ function Today({ navigation }: any) {
                         <>
                           {a.rule === "Daily submissions" && (
                             <T size={13} color={c.dim}>
-                              Submission calendar · All attempts count
+                              {heatmapSite(a.platform)
+                                ? "Public heatmap · Hourly checks"
+                                : "Submission calendar · All attempts count"}
                               {a.platform === "leetcode" ? " · UTC dates" : ""}
                             </T>
                           )}

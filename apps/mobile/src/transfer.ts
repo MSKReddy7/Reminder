@@ -40,7 +40,9 @@ const account = goal
         (["Daily submissions", "Saved heatmap"].includes(
           rules(a.platform)[0],
         ) &&
-          (["Profile only", "manual", "Solved count"].includes(a.rule) ||
+          (["Saved heatmap", "Profile only", "manual", "Solved count"].includes(
+            a.rule,
+          ) ||
             (a.platform === "leetcode" && a.rule === "LeetHub")))) &&
       (a.platform === "custom" || adapter(a.platform).url === a.url),
   );

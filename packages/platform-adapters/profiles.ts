@@ -1,4 +1,4 @@
-import { calendar, calendarRule, fileRule } from "./calendar";
+import { calendar, calendarRule } from "./calendar";
 import type { Account, Evidence } from "../shared-types";
 import { adapter, rules } from "./index";
 import { clock } from "../reminder-engine";
@@ -46,18 +46,15 @@ async function read(url: string, request: typeof fetch) {
 export function autoAccounts(accounts: Account[]) {
   return accounts.map((a) => {
     const rule = rules(a.platform)[0];
-    if ([calendarRule, fileRule].includes(rule) && a.rule !== rule) {
+    if (rule === calendarRule && a.rule !== rule) {
       const { repository, profileStats, publicOnly, ...account } = a;
       return { ...account, rule, checked: undefined, error: undefined };
     }
     return a;
   });
 }
-export function profileOnly(a: Pick<Account, "platform">) {
-  return rules(a.platform)[0] === fileRule;
-}
 export function canSync(a: Account) {
-  return !profileOnly(a) && a.rule !== "manual";
+  return a.rule !== "manual";
 }
 export async function readAccount(
   a: Account,
@@ -66,7 +63,6 @@ export async function readAccount(
   request: typeof fetch = fetch,
   now = Date.now(),
 ): Promise<{ events: Evidence[]; info: Partial<Account> }> {
-  if (profileOnly(a)) throw Error("No direct activity feed");
   if (rules(a.platform)[0] === calendarRule)
     return calendar(a, zone, request, now);
   if (a.platform === "monkeytype" && !key) {

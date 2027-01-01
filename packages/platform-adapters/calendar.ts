@@ -2,7 +2,13 @@ import { clock, midnight } from "../reminder-engine";
 import type { Account, Evidence } from "../shared-types";
 
 export const calendarRule = "Daily submissions";
-export const fileRule = "Saved heatmap";
+export const heatmapSite = (platform: string) =>
+  platform === "codechef" || platform === "tuf";
+export const blocked = "Profile access restricted";
+export function autoDelay(a: Account) {
+  if (heatmapSite(a.platform)) return a.error === blocked ? Infinity : 3600000;
+  return a.rule === calendarRule ? 900000 : 65000;
+}
 const invalid = () => {
   throw Error("Submission calendar unavailable");
 };
@@ -77,16 +83,21 @@ export async function calendar(
     throw Error("Invalid username");
   const lc = a.platform === "leetcode",
     gfg = a.platform === "gfg";
-  if (!lc && !gfg && a.platform !== "hackerrank") return invalid();
+  const heatmap = heatmapSite(a.platform);
+  if (!heatmap && !lc && !gfg && a.platform !== "hackerrank") return invalid();
   const year = new Date(now).getUTCFullYear();
   const [localYear, month] = clock(now, zone).day.split("-");
-  const url = lc
-    ? "https://leetcode.com/graphql/"
-    : gfg
-      ? "https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/"
-      : "https://www.hackerrank.com/rest/hackers/" +
-        encodeURIComponent(a.handle) +
-        "/submission_histories";
+  const url = heatmap
+    ? (a.platform === "codechef"
+        ? "https://www.codechef.com/users/"
+        : "https://takeuforward.org/profile/") + encodeURIComponent(a.handle)
+    : lc
+      ? "https://leetcode.com/graphql/"
+      : gfg
+        ? "https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/"
+        : "https://www.hackerrank.com/rest/hackers/" +
+          encodeURIComponent(a.handle) +
+          "/submission_histories";
   const body = lc
     ? {
         query:
@@ -109,14 +120,18 @@ export async function calendar(
       redirect: "error",
       signal: controller.signal,
       headers: {
-        Accept: "application/json",
+        Accept: heatmap ? "text/html" : "application/json",
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: JSON.stringify(body),
     }).catch(() => {
       throw Error("Offline or unreachable");
     });
+    if (heatmap && ([401, 403, 429].includes(res.status) || res.redirected))
+      throw Error(blocked);
     if (!res.ok) throw Error("Calendar request failed (" + res.status + ")");
+    if (heatmap)
+      return { events: parseHeatmap(a, await res.text(), zone, now), info: {} };
     const raw = await res.json().catch(invalid);
     if (lc) {
       const data = raw?.data?.matchedUser?.userCalendar;
@@ -156,34 +171,61 @@ export async function calendar(
     clearTimeout(timer);
   }
 }
-export function savedHeatmap(
+
+export function parseHeatmap(
   a: Account,
   html: string,
   zone: string,
-  now = Date.now(),
+  now: number,
 ) {
-  if (!a.handle || !html.toLowerCase().includes(a.handle.toLowerCase()))
-    throw Error("Choose the saved profile for " + a.handle);
-  let values: Record<string, unknown> = {};
+  if (
+    /<title[^>]*>\s*(?:Just a moment|Access denied|Attention Required|Captcha)/i.test(
+      html,
+    )
+  )
+    throw Error(blocked);
+  const values: Record<string, number> = Object.create(null);
+  function add(day: string, value: unknown) {
+    if (typeof value === "string" && /^\d+$/.test(value)) value = Number(value);
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 0 ||
+      (day in values && values[day] !== value)
+    )
+      return invalid();
+    values[day] = value;
+  }
   if (a.platform === "codechef") {
+    const name = html.match(
+      /www\.codechef\.com\/users\/([\w.-]+)\/?["']/i,
+    )?.[1];
+    if (name?.toLowerCase() !== a.handle.toLowerCase()) return invalid();
     const match =
       /userDailySubmissionsStats\s*=\s*(\[[\s\S]*?\]|\{[\s\S]*?\})\s*;/.exec(
         html,
       );
     if (!match) return invalid();
-    const parsed = JSON.parse(match[1]);
+    let parsed;
+    try {
+      parsed = JSON.parse(match[1]);
+    } catch {
+      return invalid();
+    }
     if (Array.isArray(parsed)) {
-      for (const item of parsed)
-        values[dateKey(item.date)] = Number(item.value);
-    } else values = parsed;
+      for (const row of parsed) add(dateKey(row?.date), row?.value);
+    } else for (const [key, n] of Object.entries(parsed)) add(dateKey(key), n);
   } else if (a.platform === "tuf") {
+    const name = html.match(
+      /property=["']profile:username["']\s+content=["']([^"']+)["']/i,
+    )?.[1];
+    if (name?.toLowerCase() !== a.handle.toLowerCase()) return invalid();
     for (const m of html.matchAll(
       /aria-label=["'](\d\d)-(\d\d)-(\d{4}):\s*(\d+)\s+submissions?["']/gi,
     ))
-      values[m[3] + "-" + m[2] + "-" + m[1]] = Number(m[4]);
+      add(dateKey(m[3] + "-" + m[2] + "-" + m[1]), m[4]);
+    if (!(clock(now, zone).day in values))
+      throw Error("Today’s heatmap unavailable");
   } else return invalid();
-  return records(a, values, zone, now).map((e) => ({
-    ...e,
-    source: "file" as const,
-  }));
+  return records(a, values, zone, now);
 }

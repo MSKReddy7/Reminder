@@ -35,6 +35,7 @@ export type Account = Goal & {
   url: string;
   created: number;
   checked?: number;
+  attempted?: number;
   error?: string;
 };
 export type Schedule = [number, number, number];

@@ -1,4 +1,4 @@
-import { savedHeatmap } from "../packages/platform-adapters/calendar";
+import { parseHeatmap } from "../packages/platform-adapters/calendar";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -118,21 +118,63 @@ test("HackerRank supports date strings and epoch seconds and rejects invalid res
     readAccount(a, zone, undefined, response({ message: "offline" }), now),
   );
 });
-test("Saved heatmaps stay local and require the right account", async () => {
-  for (const [id, html] of [
+test("Fetch both heatmaps directly, verify profile identity, normalize dates and reject incomplete pages", async () => {
+  for (const [platform, url, html, count] of [
     [
       "codechef",
-      'alice userDailySubmissionsStats = [{"date":"2026-1-1","value":2}];',
+      "https://www.codechef.com/users/alice",
+      '<link href="https://www.codechef.com/users/alice"/> userDailySubmissionsStats = [{"date":"2026-1-1","value":1}];',
+      1,
     ],
-    ["tuf", 'alice aria-label="01-01-2026: 2 submissions"'],
-  ]) {
-    const a = account(id);
-    assert.equal(canSync(a), false);
-    assert.throws(() =>
-      savedHeatmap(a, html.replace("alice", "bob"), zone, now),
+    [
+      "codechef",
+      "https://www.codechef.com/users/alice",
+      '<link href="https://www.codechef.com/users/alice"/> userDailySubmissionsStats = {"2026-01-01":3};',
+      3,
+    ],
+    [
+      "tuf",
+      "https://takeuforward.org/profile/alice",
+      '<meta property="profile:username" content="alice"/><div aria-label="01-01-2026: 4 submissions"></div>',
+      4,
+    ],
+  ] as const) {
+    const a = autoAccounts([
+      { ...account(platform), rule: "Saved heatmap" },
+    ])[0];
+    assert.equal(canSync(a), true);
+    assert.equal(a.rule, "Daily submissions");
+    const result = await readAccount(
+      a,
+      zone,
+      undefined,
+      async (u) => {
+        assert.equal(u, url);
+        return new Response(html);
+      },
+      now,
     );
-    const rows = savedHeatmap(a, html, zone, now);
-    assert.equal(progress(a, rows, now, zone).count, 2);
+    assert.equal(progress(a, result.events, now, zone).count, count);
+    assert.throws(() =>
+      parseHeatmap(a, html.replace("alice", "bob"), zone, now),
+    );
+    assert.throws(() =>
+      parseHeatmap(a, "<title>Just a moment</title>", zone, now),
+    );
+    if (platform === "tuf") {
+      assert.throws(() =>
+        parseHeatmap(a, html.replace("01-01", "02-01"), zone, now),
+      );
+      assert.equal(
+        parseHeatmap(
+          a,
+          html.replace("4 submissions", "0 submissions"),
+          zone,
+          now,
+        )[0].units,
+        0,
+      );
+    }
   }
 });
 test("Monkeytype public count is a baseline, only same-day increases count without an ApeKey", async () => {

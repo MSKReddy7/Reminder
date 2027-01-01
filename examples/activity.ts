@@ -1,17 +1,12 @@
 // npx tsx examples/activity.ts leetcode USERNAME
-// npx tsx examples/activity.ts codechef USERNAME saved-profile.html
-import { readFile } from "node:fs/promises";
+// npx tsx examples/activity.ts codechef USERNAME
 import { adapter, catalog, rules } from "../packages/platform-adapters";
-import {
-  profileOnly,
-  readAccount,
-} from "../packages/platform-adapters/profiles";
-import { savedHeatmap } from "../packages/platform-adapters/calendar";
+import { readAccount } from "../packages/platform-adapters/profiles";
 import { clock, progress } from "../packages/reminder-engine";
 import type { Account } from "../packages/shared-types";
 
 async function main() {
-  const [platform, handle, file] = process.argv.slice(2);
+  const [platform, handle] = process.argv.slice(2);
   if (
     ![
       "github",
@@ -25,9 +20,7 @@ async function main() {
     ].includes(platform) ||
     !handle
   )
-    throw Error(
-      "Pass a platform and username. For codechef or tuf also pass the saved profile HTML path.",
-    );
+    throw Error("Pass a platform and username.");
   const now = Date.now(),
     zone = "Asia/Kolkata";
   const goal: Account = {
@@ -41,20 +34,13 @@ async function main() {
     rule: platform === "codeforces" ? "any" : rules(platform)[0],
     created: now,
   };
-  if (profileOnly(goal) && !file)
-    throw Error("Provide a saved profile page as the third argument.");
-  const { events, info } = profileOnly(goal)
-    ? {
-        events: savedHeatmap(goal, await readFile(file, "utf8"), zone, now),
-        info: {},
-      }
-    : await readAccount(
-        goal,
-        zone,
-        platform === "monkeytype" ? process.env.MONKEYTYPE_APEKEY : undefined,
-        fetch,
-        now,
-      );
+  const { events, info } = await readAccount(
+    goal,
+    zone,
+    platform === "monkeytype" ? process.env.MONKEYTYPE_APEKEY : undefined,
+    fetch,
+    now,
+  );
   const day = clock(now, zone).day;
   const today = events.filter((e) => (e.day ?? clock(e.at, zone).day) === day);
   console.log(goal.name, handle, day, goal.rule);

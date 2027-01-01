@@ -1,4 +1,7 @@
-import { savedHeatmap } from "../../../packages/platform-adapters/calendar";
+import {
+  heatmapSite,
+  blocked,
+} from "../../../packages/platform-adapters/calendar";
 import { create } from "zustand";
 import { createMMKV } from "react-native-mmkv";
 import * as SQLite from "expo-sqlite";
@@ -8,7 +11,6 @@ import { adapter } from "../../../packages/platform-adapters";
 import {
   autoAccounts,
   canSync,
-  profileOnly,
   readAccount,
 } from "../../../packages/platform-adapters/profiles";
 import { snapshot, remote, sessionSchema, profileSeed } from "./transfer";
@@ -141,6 +143,7 @@ export const useModel = create<Model>((set, get) => ({
   async refresh(id) {
     const a = get().accounts.find((a) => a.id === id);
     if (!a || !a.enabled || get().busy.includes(id) || !canSync(a)) return;
+    if (heatmapSite(a.platform) && a.error === blocked) return;
     set({ busy: [...get().busy, id] });
     let patch: Partial<Account>;
     try {
@@ -184,10 +187,16 @@ export const useModel = create<Model>((set, get) => ({
             else if (e.units !== 0) put(id, e);
           });
       });
-      patch = { ...info, checked: Date.now(), error: undefined };
+      patch = {
+        ...info,
+        attempted: undefined,
+        checked: Date.now(),
+        error: undefined,
+      };
       reconcileHistory();
     } catch (e) {
       patch = {
+        ...(heatmapSite(a.platform) ? { attempted: Date.now() } : {}),
         error: e instanceof Error ? e.message : "API unavailable",
       };
     } finally {
@@ -227,12 +236,7 @@ export const useModel = create<Model>((set, get) => ({
           (e) => clock(e.at, options.zone).day === day,
         );
         const results = accounts
-          .filter(
-            (a) =>
-              a.enabled &&
-              !profileOnly(a) &&
-              clock(a.created, options.zone).day <= day,
-          )
+          .filter((a) => a.enabled && clock(a.created, options.zone).day <= day)
           .map((a) => {
             const p = progress(a, samples, samples[0]?.at ?? now, options.zone);
             const known =
@@ -309,26 +313,6 @@ function reconcileHistory() {
     }
   });
   useModel.setState({ events, archive });
-}
-export function importHeatmap(a: Account, html: string) {
-  const model = useModel.getState();
-  if (
-    !model.accounts.some(
-      (x) =>
-        x.id === a.id && x.platform === a.platform && x.handle === a.handle,
-    )
-  )
-    throw Error("Profile changed");
-  const rows = savedHeatmap(a, html, model.options.zone);
-  db.withTransactionSync(() =>
-    rows.forEach((e) => {
-      if (e.units === 0)
-        db.runSync("DELETE FROM evidence WHERE account=? AND id=?", a.id, e.id);
-      else put(a.id, e);
-    }),
-  );
-  reconcileHistory();
-  return progress(a, rows, Date.now(), model.options.zone).count;
 }
 export function backup() {
   const { accounts, options, since, archive } = useModel.getState();

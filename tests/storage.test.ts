@@ -64,7 +64,7 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
         ...a,
         id: "3",
         platform: "tuf",
-        rule: "Saved heatmap",
+        rule: "Daily submissions",
         name: "TakeUForward",
         url: adapter("tuf").url,
       },
@@ -86,8 +86,8 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
   assert.deepEqual(
     useModel.getState().archive.map((d) => d.results.map((r) => r.status)),
     [
-      ["done", "unknown"],
-      ["missed", "unknown"],
+      ["done", "unknown", "unknown"],
+      ["missed", "unknown", "unknown"],
     ],
   );
   const saved = backup();
