@@ -1,6 +1,17 @@
 package app.theremainder.mobile
 
 fun main() {
+    check(Policy.slideWidth(0f)==0f && Policy.slideHeight(0f)==0f)
+    check(Policy.slideWidth(1f)==1f && Policy.slideHeight(1f)==1f)
+    check(Policy.slideWidth(.5f)>Policy.slideHeight(.5f))
+    check(Policy.slideOffset(266,266)==0f)
+    check(Policy.slideOffset(96,266)<0f)
+    for(i in 1..100){
+        val prev=(i-1)/100f
+        val next=i/100f
+        check(Policy.slideWidth(next)>=Policy.slideWidth(prev))
+        check(Policy.slideHeight(next)>=Policy.slideHeight(prev))
+    }
     check(Policy.dockTop(25,2408,450)==25)
     check(Policy.dockTop(0,2408,450)==0)
     check(Policy.dockTop(2300,2408,450)==1958)

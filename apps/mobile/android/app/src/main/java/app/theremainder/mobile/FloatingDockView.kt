@@ -106,6 +106,8 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             flags=flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        // Keep the system from animating x/y a second time after each resize.
+        if(Build.VERSION.SDK_INT>=34)setCanPlayMoveAnimation(false)
         windowAnimations=0
         setTitle("Remainder dock")
     }
@@ -309,10 +311,13 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private fun frame(f:Float){
         if(disposed)return
         fraction=f
-        params.width=small+((wide-small)*f).roundToInt()
-        params.height=short+((tall-short)*f).roundToInt()
-        val p=f.coerceIn(0f,1f)
-        params.x=(pillX+(panelX-pillX)*f).roundToInt().coerceIn(0,maxOf(0,screen.width-params.width))
+        val slide=motion.slide
+        val horizontal=if(slide)Policy.slideWidth(f) else f
+        val vertical=if(slide)Policy.slideHeight(f) else f
+        params.width=small+((wide-small)*horizontal).roundToInt()
+        params.height=short+((tall-short)*vertical).roundToInt()
+        val p=vertical.coerceIn(0f,1f)
+        params.x=(pillX+(panelX-pillX)*horizontal).roundToInt().coerceIn(0,maxOf(0,screen.width-params.width))
         params.y=Policy.dockTop((topOffset+(panelY-topOffset)*p).roundToInt(),screen.height+screen.status,params.height)
         shape.cornerRadius=pillRadius+(radius-pillRadius)*p
         shape.setColor(android.animation.ArgbEvaluator().evaluate(p,pillColor,panelColor) as Int)
@@ -320,8 +325,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         params.alpha=(opacity+(style.optInt("panelOpacity",100)/100f-opacity)*p).coerceIn(.25f,1f)
         invalidateOutline()
         pill.alpha=(1-4*f).coerceIn(0f,1f)
-        panel.alpha=((f-.34f)/.66f).coerceIn(0f,1f)
-        panel.scaleX=.86f+.14f*f
+        panel.translationY=if(slide)Policy.slideOffset(params.height,tall) else 0f
+        panel.alpha=if(slide)((f-.16f)/.48f).coerceIn(0f,1f) else ((f-.34f)/.66f).coerceIn(0f,1f)
+        panel.scaleX=if(slide)1f else .86f+.14f*f
         panel.scaleY=panel.scaleX
         if(Build.VERSION.SDK_INT>=31){
             val next=if(panel.alpha<=0f)0 else ((1f-panel.alpha)*style.optInt("blurPx",dp(9))).roundToInt()

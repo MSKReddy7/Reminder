@@ -308,15 +308,13 @@ export default function DockEditor({
           {page === "Behavior" && (
             <T size={13} color={c.dim}>
               Use 24-hour time. The dock ends at midnight or completion. Set
-              auto-collapse to 0 to keep it open. The status bar switch only
-              applies while The Remainder is in front. Android controls it over
-              other apps.
+              auto-collapse to 0 to keep it open. Outside taps can minimize the panel during preview too.
             </T>
           )}
           {page === "Motion" && (
             <T size={13} color={c.dim}>
-              Durations apply at 100% speed. Use the pill and panel preview
-              buttons to replay transitions.
+              Slide opens downward and closes upward. Durations apply at 100%
+              speed. Tap the pill to open and the countdown to close.
             </T>
           )}
           {keys

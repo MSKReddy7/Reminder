@@ -13,16 +13,19 @@ internal class DockAnimator(private val root:View) {
     private var spring:SpringAnimation?=null
     private val ease=android.view.animation.PathInterpolator(.2f,.78f,.2f,1f)
     fun duration(ms:Long)=ms*100/speed.coerceIn(50,200)
+    val slide get()=style.optString("easing","Slide")=="Slide"
     fun resize(from:Float,to:Float,frame:(Float)->Unit) {
         motion?.cancel()
         val opening=to>from
         // Morph the bounds in the same phases as the timer, including its small settle.
-        val clock=style.optString("easing","Clock")=="Clock"
+        val clock=style.optString("easing","Slide")=="Clock"
         val samples=if(!clock)floatArrayOf(0f,1f) else if(opening)floatArrayOf(0f,.06f,.37f,.58f,.76f,.88f,.96f,1f,1.012f,1f)
             else floatArrayOf(0f,.14f,.49f,.83f,.97f,1f)
         val frames=FloatArray(samples.size){from+(to-from)*samples[it]}
         motion=ValueAnimator.ofFloat(*frames).apply {
-            duration=this@DockAnimator.duration(if(opening)style.optLong("openMs",360) else style.optLong("closeMs",200))
+            val ms=if(opening)style.optLong("openMs",640) else style.optLong("closeMs",520)
+            val time=this@DockAnimator.duration(ms)
+            duration=if(slide)(time*kotlin.math.abs(to-from)).toLong() else time
             interpolator=if(style.optString("easing")=="Smooth")ease else LinearInterpolator()
             addUpdateListener { frame(it.animatedValue as Float) }
             start()

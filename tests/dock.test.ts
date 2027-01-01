@@ -85,5 +85,9 @@ test("Clock preset matches 1080px screen and keeps exact edits", () => {
     [380, 54, 350, 36, 450],
   );
   assert.deepEqual(styleSchema.parse({ hideStatus: true }), {});
+  assert.equal(v.easing, "Slide");
+  assert.equal(preset.easing, "Slide");
+  assert.equal(Number(preset.openMs) / 2, 320);
+  assert.equal(Number(preset.closeMs) / 2, 260);
   assert.equal(preset.miniFormat, "MM:SS");
 });

@@ -1,6 +1,14 @@
 package app.theremainder.mobile
 
 internal object Policy {
+    // The same path runs backwards when the user closes or reverses the panel.
+    private fun smoothStep(t:Float):Float {
+        val x=t.coerceIn(0f,1f)
+        return x*x*(3f-2f*x)
+    }
+    fun slideWidth(progress:Float)=smoothStep(progress/.72f)
+    fun slideHeight(progress:Float)=smoothStep((progress-.12f)/.88f)
+    fun slideOffset(height:Int,expandedHeight:Int)=.72f*(height-expandedHeight)
     fun dockTop(requested:Int,displayHeight:Int,dockHeight:Int)=requested.coerceIn(0,maxOf(0,displayHeight-dockHeight))
     const val dockMinute=17*60
     fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,dismissed:Boolean,start:Int=dockMinute)=
