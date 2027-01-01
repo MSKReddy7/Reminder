@@ -1,6 +1,7 @@
 package app.theremainder.mobile
 
 internal object Policy {
+    fun panelTop(requested:Int,statusHeight:Int)=maxOf(requested,statusHeight)
     const val dockMinute=17*60
     fun dockActive(minute:Int,pending:Int,enabled:Boolean,paused:Boolean,dismissed:Boolean,start:Int=dockMinute)=
         minute in start.coerceIn(0,1439) until 1440 && pending>0 && enabled && !paused && !dismissed

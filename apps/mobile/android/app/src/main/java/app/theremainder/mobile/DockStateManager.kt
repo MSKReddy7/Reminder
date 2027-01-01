@@ -16,12 +16,11 @@ internal object DockStateManager {
     val active get()=view!=null
     val visible get()=view?.isShown==true
     val expanded get()=view?.expanded==true
-    val hideStatusBar get()=view?.hidesBar==true
     val testing get()=view?.testing==true
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(c:Context,i:Intent){
             when(i.action){
-                Intent.ACTION_SCREEN_OFF -> { view?.visibility=View.GONE; view?.syncCover() }
+                Intent.ACTION_SCREEN_OFF -> view?.visibility=View.GONE
                 Intent.ACTION_USER_PRESENT,Intent.ACTION_SCREEN_ON -> if(unlocked(c)){
                     view?.visibility=View.VISIBLE
                     view?.arrange()
@@ -43,7 +42,6 @@ internal object DockStateManager {
             replacement.present()
             if(full)replacement.post { if(view===replacement)replacement.expand(true) }
         }.onFailure { remove() }
-        MainActivity.syncDockBar()
     }
     fun expand(full:Boolean){ view?.expand(full) }
     fun change(data:JSONObject){ view?.change(data) }
@@ -121,7 +119,6 @@ internal object DockStateManager {
     private fun remove(){
         val old=view?:return
         view=null;manual=false;resumeAfterTest=false
-        MainActivity.syncDockBar()
         val c=old.context.applicationContext
         unwatch?.invoke();unwatch=null
         runCatching { c.unregisterReceiver(screen) }

@@ -2,10 +2,6 @@ package app.theremainder.mobile
 
 import android.os.Build
 import android.os.Bundle
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import java.lang.ref.WeakReference
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -15,38 +11,6 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
-  companion object {
-    private var resumed:WeakReference<MainActivity>?=null
-    internal fun syncDockBar() { resumed?.get()?.applyDockBar(DockStateManager.hideStatusBar) }
-  }
-
-  private var barHiddenByDock=false
-  private var originalBehavior=0
-  private fun applyDockBar(hide:Boolean) {
-    if(hide==barHiddenByDock)return
-    val bars=WindowCompat.getInsetsController(window,window.decorView)
-    val status=WindowInsetsCompat.Type.statusBars()
-    if(hide){
-      originalBehavior=bars.systemBarsBehavior
-      bars.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-      bars.hide(status)
-    } else {
-      bars.show(status)
-      bars.systemBarsBehavior=originalBehavior
-    }
-    barHiddenByDock=hide
-  }
-  override fun onResume(){
-    super.onResume()
-    resumed=WeakReference(this)
-    syncDockBar()
-  }
-  override fun onPause(){
-    if(resumed?.get()===this)resumed=null
-    applyDockBar(false)
-    super.onPause()
-  }
-
   override fun onCreate(savedInstanceState: Bundle?) {
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.

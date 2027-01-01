@@ -1,5 +1,5 @@
 <resources>
   <string name="app_name">The Remainder</string>
   <string name="dock_layer">Remainder island</string>
-  <string name="dock_description">Places the countdown above the status bar so it is easier to tap. Covers status icons while expanded. No screen reading, app event monitoring or gesture control.</string>
+  <string name="dock_description">Places the countdown above the status bar so it is easier to tap. The panel opens below the status bar. No screen reading, app event monitoring or gesture control.</string>
 </resources>

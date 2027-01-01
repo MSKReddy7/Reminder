@@ -31,7 +31,7 @@ export const controls = {
   panelW: ["Panel", "Width", 1058, 240, 4000],
   panelH: ["Panel", "Height", 266, 90, 1800],
   panelX: ["Panel", "Left edge", 11, 0, 4000],
-  panelTop: ["Panel", "Top margin", 17, 0, 4000],
+  panelTop: ["Panel", "Top margin (below status bar minimum)", 17, 0, 4000],
   panelRadius: ["Panel", "Corner radius", 62, 0, 360],
   panelOpacity: ["Panel", "Opacity", 100, 25, 100, "%"],
   panelColor: ["Panel", "Background", "#000000"],
@@ -96,11 +96,6 @@ export const controls = {
   pulse: ["Motion", "Pulse on progress", true],
   start: ["Behavior", "Start time", 1020, 0, 1439, "time"],
   collapseSec: ["Behavior", "Auto-collapse", 30, 0, 600, "sec"],
-  hideStatus: [
-    "Behavior",
-    "Hide status bar when expanded",
-    true,
-  ],
   outside: ["Behavior", "Collapse on outside touch", true],
   openFirst: ["Behavior", "Start expanded", false],
   alarmExpand: ["Behavior", "Expand with alarm", true],
@@ -150,7 +145,6 @@ export const islandPreset: Style = styleSchema.parse({
   miniColor: "#69F3C1",
   format: "MM:SS",
   font: "Medium",
-  hideStatus: true,
 });
 export const timeLabel = (min: number) =>
   [Math.floor(min / 60), min % 60]

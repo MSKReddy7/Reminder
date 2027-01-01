@@ -19,7 +19,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
   assert.deepEqual(
     styleSchema.parse({
       start: 1020,
-      hideStatus: false,
+      outside: false,
       pillX: 0,
       miniY: -6,
       panelColor: "#121212",
@@ -27,7 +27,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
     }),
     {
       start: 1020,
-      hideStatus: false,
+      outside: false,
       pillX: 0,
       miniY: -6,
       panelColor: "#121212",
@@ -37,7 +37,7 @@ test("all dock controls have restorable defaults and validated settings", () => 
     { start: 1440 },
     { pillColor: "invalid" },
     { timerSize: -1 },
-    { hideStatus: 1 },
+    { outside: 1 },
     { format: "abc" },
     { tileSize: 1.5 },
   ])
@@ -71,11 +71,11 @@ test("Clock preset matches 1080px screen and keeps exact edits", () => {
   );
   const changed = clockValues(1080, 2408, 2.475, {
     ...options,
-    dockStyle: { panelW: 1080, pillW: 402, hideStatus: false },
+    dockStyle: { panelW: 1080, pillW: 402, outside: false },
   });
   assert.equal(changed.panelX, 0);
   assert.equal(changed.pillX, 339);
-  assert.equal(changed.hideStatus, false);
+  assert.equal(changed.outside, false);
   const preset = clockValues(1080, 2408, 2.475, {
     ...options,
     dockStyle: islandPreset,
@@ -84,6 +84,6 @@ test("Clock preset matches 1080px screen and keeps exact edits", () => {
     [preset.pillW, preset.pillH, preset.pillX, preset.markSize, preset.panelH],
     [380, 54, 350, 36, 450],
   );
-  assert.equal(preset.hideStatus, true);
+  assert.deepEqual(styleSchema.parse({ hideStatus: true }), {});
   assert.equal(preset.miniFormat, "MM:SS");
 });

@@ -432,7 +432,7 @@ export default function Settings() {
             <T bold>Above the status bar</T>
             <T color={c.dim} size={13}>
               Enable Remainder island in Accessibility to tap the pill above
-              other apps and cover status icons when expanded. This optional
+              other apps. The panel opens below the status bar. This optional
               service only draws the dock. It does not read your screen,
               monitor app events or perform gestures.
             </T>
