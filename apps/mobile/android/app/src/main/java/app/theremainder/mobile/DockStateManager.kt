@@ -21,7 +21,7 @@ internal object DockStateManager {
     private val screen=object:BroadcastReceiver(){
         override fun onReceive(c:Context,i:Intent){
             when(i.action){
-                Intent.ACTION_SCREEN_OFF -> view?.visibility=View.GONE
+                Intent.ACTION_SCREEN_OFF -> { view?.visibility=View.GONE; view?.syncCover() }
                 Intent.ACTION_USER_PRESENT,Intent.ACTION_SCREEN_ON -> if(unlocked(c)){
                     view?.visibility=View.VISIBLE
                     view?.arrange()
@@ -32,6 +32,19 @@ internal object DockStateManager {
     }
     fun unlocked(c:Context)=c.getSystemService(PowerManager::class.java).isInteractive &&
         !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    fun layerChanged(){
+        val old=view ?: return
+        if(old.closing)return
+        val full=old.expanded
+        val replacement=old.recreate()
+        old.dispose()
+        view=replacement
+        runCatching {
+            replacement.present()
+            if(full)replacement.post { if(view===replacement)replacement.expand(true) }
+        }.onFailure { remove() }
+        MainActivity.syncDockBar()
+    }
     fun expand(full:Boolean){ view?.expand(full) }
     fun change(data:JSONObject){ view?.change(data) }
     fun progress(goals:List<JSONObject>){

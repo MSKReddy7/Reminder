@@ -14,7 +14,48 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JSONObject>):FrameLayout(c) {
-    private val wm=c.getSystemService(WindowManager::class.java)
+    private var layer=DockLayerService.current
+    private var wm=(layer?:c).getSystemService(WindowManager::class.java)
+    private var pending=left
+    fun recreate()=FloatingDockView(context,settings,count,pending)
+    private var cover:View?=null
+    private var coverParams:WindowManager.LayoutParams?=null
+
+    // Attach below the dock, above SystemUI. Never consume touches outside the dock.
+    private fun prepareCover(){
+        if(layer==null)return
+        val p=WindowManager.LayoutParams().apply {
+            copyFrom(params)
+            width=WindowManager.LayoutParams.MATCH_PARENT
+            height=maxOf(1,screen.status)
+            x=0;y=0
+            flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            alpha=1f
+            setTitle("Remainder status backdrop")
+        }
+        val v=View(context).apply { visibility=GONE }
+        wm.addView(v,p)
+        cover=v;coverParams=p
+    }
+    fun syncCover(){
+        val v=cover?:return
+        val p=coverParams?:return
+        val show=hidesBar && visibility==VISIBLE && !disposed && screen.status>0 &&
+            DockStateManager.unlocked(context)
+        if(show){
+            v.setBackgroundColor(panelColor)
+            if(p.height!=screen.status){
+                p.height=screen.status
+                runCatching { wm.updateViewLayout(v,p) }
+            }
+        }
+        v.visibility=if(show)VISIBLE else GONE
+    }
+    private fun removeCover(){
+        cover?.let { v->runCatching { wm.removeViewImmediate(v) } }
+        cover=null;coverParams=null
+    }
     private val settings=JSONObject(data.toString())
     val testing=data.has("testLabel")
     private val style get()=settings.optJSONObject("dockStyle")?:emptyStyle
@@ -92,7 +133,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private var disposed=false
     private val shape=GradientDrawable()
     private val params=WindowManager.LayoutParams(1,1,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        if(layer!=null)WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,PixelFormat.TRANSLUCENT).apply{
         gravity=Gravity.TOP or Gravity.LEFT
@@ -187,7 +228,18 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         progress(total,left)
     }
     fun present(){
-        wm.addView(this,params)
+        try {
+            prepareCover()
+            wm.addView(this,params)
+        } catch(e:RuntimeException){
+            if(layer==null)throw e
+            removeCover()
+            android.util.Log.w("FloatingDock","Using ordinary overlay",e)
+            layer=null
+            wm=context.getSystemService(WindowManager::class.java)
+            params.type=WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            wm.addView(this,params)
+        }
         post {
             if(!disposed){
                 arrange();motion.appear(true);tick.run()
@@ -208,6 +260,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     fun arrange(){
         if(disposed)return
         screen=CameraCutoutDetector.read(wm,this)
+        syncCover()
         val clock=settings.optBoolean("dockClock",true)
         val ref=Policy.clockBounds(screen.width,screen.height+screen.status)
         val pos=settings.optString("position")
@@ -338,6 +391,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         if(disposed || closing)return
         if(expanded==full)return
         expanded=full
+        syncCover()
         MainActivity.syncDockBar()
         resetTimeout()
         motion.resize(fraction,if(full)1f else 0f){frame(it)}
@@ -360,6 +414,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun progress(total:Int,left:List<JSONObject>){
         if(disposed)return
+        pending=left
         count=total
         val done=(total-left.size).coerceAtLeast(0)
         val next=(100f*done/maxOf(total,1)).roundToInt()
@@ -405,6 +460,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun exit(complete:Boolean,finish:()->Unit){
         closing=true
+        syncCover()
         MainActivity.syncDockBar()
         removeCallbacks(tick);removeCallbacks(collapseLater);removeCallbacks(endTest)
         if(complete){
@@ -419,6 +475,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun dispose(){
         disposed=true
+        removeCover()
         motion.cancel();progressAnimation?.cancel()
         removeCallbacks(tick);removeCallbacks(collapseLater);removeCallbacks(endTest)
         runCatching {wm.removeViewImmediate(this)}

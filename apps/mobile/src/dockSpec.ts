@@ -98,7 +98,7 @@ export const controls = {
   collapseSec: ["Behavior", "Auto-collapse", 30, 0, 600, "sec"],
   hideStatus: [
     "Behavior",
-    "Hide status bar in The Remainder when expanded",
+    "Hide status bar when expanded",
     true,
   ],
   outside: ["Behavior", "Collapse on outside touch", true],

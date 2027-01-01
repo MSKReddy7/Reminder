@@ -429,6 +429,21 @@ export default function Settings() {
               Preview uses sample progress for five minutes. The panel stays
               open while you adjust it. Your real goals are unchanged.
             </T>
+            <T bold>Above the status bar</T>
+            <T color={c.dim} size={13}>
+              Enable Remainder island in Accessibility to tap the pill above
+              other apps and cover status icons when expanded. This optional
+              service only draws the dock. It does not read your screen,
+              monitor app events or perform gestures.
+            </T>
+            <Button
+              label="Open Accessibility"
+              on={() =>
+                Linking.sendIntent("android.settings.ACCESSIBILITY_SETTINGS").catch(
+                  (e) => Alert.alert(String(e)),
+                )
+              }
+            />
             <DockEditor o={o} save={save} />
             <Row>
               <T>Vibrate</T>
