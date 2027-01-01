@@ -1,3 +1,4 @@
+import { nextTimes } from "./nextTimes";
 import { dailyProgress } from "./dailyProgress";
 import { heatmapSite } from "../../../packages/platform-adapters/calendar";
 import { refreshSelected, retireLegacyTimer } from "./background";
@@ -84,13 +85,20 @@ function useClock() {
       set(Date.now());
     };
     tick();
-    const timer = setInterval(tick, 15000);
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleTick = () => {
+      timer = setTimeout(() => {
+        tick();
+        scheduleTick();
+      }, 15000 - (Date.now() % 15000));
+    };
+    scheduleTick();
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "active") tick();
     });
     return () => {
       sub.remove();
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, []);
   return now;
@@ -234,6 +242,9 @@ function Today({ navigation }: any) {
     timeZone: o.zone,
   }).format(now);
   const go = (screen: string) => () => navigation.navigate(screen);
+  const upcoming = nextTimes(
+    now, end, o, pending.length > 0, goals.some(canSync), pending.some(canSync),
+  );
   const tracked = pending.length + done;
   const show = goals.filter(
     (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
@@ -793,12 +804,21 @@ function Today({ navigation }: any) {
               );
             })}
           </View>
-          <T color={c.dim} size={12} style={{ textAlign: "center" }}>
-            {time} · {o.zone}
-            {pending.some(canSync) ? " · Checking unfinished goals" : ""}
-          </T>
         </>
       )}
+      <View style={{ gap: 12, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 16 }}>
+        {([
+          [Bell, "Next alarm", upcoming.alarm],
+          [RefreshCw, "Next refresh", upcoming.refresh],
+        ] as const).map(([Icon, label, value]) => (
+          <View key={label} style={{flexDirection: "row", alignItems: "center", gap: 10}}>
+            <Icon color={c.green} size={16} />
+            <T color={c.dim} size={14} style={{ flex: 1 }}>{label}</T>
+            <T bold size={14}>{value}</T>
+          </View>
+        ))}
+        <T color={c.dim} size={12} style={{ textAlign: "center" }}>{time} · {o.zone}</T>
+      </View>
     </Animated.ScrollView>
   );
 }
