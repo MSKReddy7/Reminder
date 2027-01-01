@@ -94,6 +94,7 @@ const options = z.object({
   dockX: z.int().min(0).max(1600).default(100),
   dockY: z.int().min(0).max(2000).default(0),
   dockSpeed: z.int().min(50).max(200).default(100),
+  dockClock: z.boolean().default(true),
   dockFullWidth: z.boolean().default(true),
   expandedWidth: z.int().min(280).max(560).default(380),
   dockTheme: str.default("Black"),

@@ -45,6 +45,7 @@ export const initial = {
   dockEnabled: false,
   dockX: 100,
   dockY: 0,
+  dockClock: true,
   dockFullWidth: true,
   expandedWidth: 380,
   dockSpeed: 100,

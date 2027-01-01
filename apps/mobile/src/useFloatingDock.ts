@@ -18,6 +18,7 @@ export interface DockConfig extends ProgressData {
   dockY?: number;
   width?: number;
   height?: number;
+  dockClock?: boolean;
   dockFullWidth?: boolean;
   expandedWidth?: number;
   opacity?: number;

@@ -401,8 +401,8 @@ export default function Settings() {
           />
         </Row>
         <T color={c.dim}>
-          Appears at 5 PM while goals are pending. Tap the title to collapse.
-          Hold it to dismiss for today. Finishing every goal closes it
+          Appears at 5 PM while goals are pending. Tap the countdown to
+          collapse. Hold it to dismiss for today. Finishing every goal closes it
           automatically.
         </T>
         {Platform.OS === "android" && (
@@ -429,13 +429,24 @@ export default function Settings() {
             </T>
             <Row>
               <View style={{ flex: 1 }}>
-                <T>Expand to full width</T>
+                <T>Match Clock size and margins</T>
               </View>
               <Switch
-                value={o.dockFullWidth}
-                onValueChange={(dockFullWidth) => save({ dockFullWidth })}
+                value={o.dockClock}
+                onValueChange={(dockClock) => save({ dockClock })}
               />
             </Row>
+            {!o.dockClock && (
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <T>Expand to full width</T>
+                </View>
+                <Switch
+                  value={o.dockFullWidth}
+                  onValueChange={(dockFullWidth) => save({ dockFullWidth })}
+                />
+              </Row>
+            )}
             <T bold>Camera position</T>
             <Row>
               {["Auto", "Manual", "Left", "Center", "Right"].map((x) => (
@@ -458,6 +469,11 @@ export default function Settings() {
                 ["dockSpeed", "Animation speed", 50, 200, 25],
               ] as const
             ).map(([k, label, min, max, step]) => {
+              if (
+                o.dockClock &&
+                ["height", "width", "expandedWidth"].includes(k)
+              )
+                return null;
               if (k === "expandedWidth" && o.dockFullWidth) return null;
               if ((k === "dockX" || k === "dockY") && o.position !== "Manual")
                 return null;

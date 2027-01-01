@@ -20,7 +20,6 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     private val motion=DockAnimator(this)
     private fun dp(value:Int)=(resources.displayMetrics.density*value).roundToInt()
     private val mint=Color.rgb(105,243,193)
-    private val muted=Color.rgb(178,188,201)
     private val surface=Color.rgb(35,39,45)
     private var fraction=0f
     private var value=0f
@@ -53,67 +52,50 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         setTitle("Remainder dock")
     }
     private fun row()=LinearLayout(context).apply { gravity=Gravity.CENTER }
-    private val pill=row()
-    private val lens=Space(c)
-    private val leading=row()
-    private val trailing=row()
+    private val pill=FrameLayout(c)
     private val panel=row().apply{ orientation=LinearLayout.VERTICAL;visibility=INVISIBLE }
-    private fun label(textValue:String,size:Int,color:Int=Color.WHITE)=TextView(context).apply {
-        text=textValue;setTextColor(color);gravity=Gravity.CENTER;isSingleLine=true
+    private fun timeLabel()=TextView(context).apply {
+        setTextColor(Color.WHITE)
+        gravity=Gravity.CENTER
+        isSingleLine=true
         typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
         includeFontPadding=false
-        setAutoSizeTextTypeUniformWithConfiguration(9,size,1,android.util.TypedValue.COMPLEX_UNIT_DIP)
-        setPadding(dp(2),0,dp(2),0)
+        fontFeatureSettings="tnum"
+        layoutDirection=LAYOUT_DIRECTION_LTR
+        textDirection=TEXT_DIRECTION_LTR
     }
     private fun rounded(color:Int,r:Int)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
-    private fun button(title:String,description:String,primary:Boolean=false,action:()->Unit)=
-        label(title,14,if(primary)Color.BLACK else Color.WHITE).apply{
-            contentDescription=description
-            background=rounded(if(primary)mint else surface,19)
-            setOnClickListener { action() }
-        }
-    private fun LinearLayout.fill(child:View,weight:Float=1f)=addView(child,LinearLayout.LayoutParams(0,-1,weight))
-    private fun LinearLayout.gap(width:Int)=addView(Space(context),dp(width),1)
-    private fun mark()=ImageView(context).apply {setImageResource(R.drawable.mark)}
-    private val mini=label("",14)
-    private val miniStatus=label("",13,mint)
-    private val title=label("The Remainder",17).apply {gravity=Gravity.START or Gravity.CENTER_VERTICAL}
-    private val summary=label("",14,muted).apply{gravity=Gravity.START or Gravity.CENTER_VERTICAL}
-    private val percent=label("",17,mint)
-    private val timer=label("",20).apply {fontFeatureSettings="tnum"}
+    private val mark=ImageView(context).apply { setImageResource(R.drawable.mark) }
+    private val mini=timeLabel().apply { gravity=Gravity.END or Gravity.CENTER_VERTICAL }
+    private val timer=timeLabel()
     private val icons=row()
     private val scroll=HorizontalScrollView(c).apply {
         isHorizontalScrollBarEnabled=false
         isFillViewport=true
         addView(icons,LayoutParams(-2,-1))
     }
-    private inner class Meter(val circle:Boolean):View(context){
+    private val bar=object:View(c){
         private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeCap=Paint.Cap.ROUND}
         override fun onDraw(canvas:Canvas){
-            pen.style=Paint.Style.STROKE
-            pen.strokeWidth=dp(if(circle)3 else 6).toFloat()
-            val inset=pen.strokeWidth/2
-            fun draw(amount:Float,color:Int){
-                pen.color=color
-                if(circle)canvas.drawArc(inset,inset,width-inset,height-inset,-90f,360*amount,false,pen)
-                else canvas.drawLine(inset,height/2f,inset+(width-2*inset)*amount,height/2f,pen)
+            pen.strokeWidth=height.toFloat()
+            val r=height/2f
+            pen.color=Color.rgb(49,53,56)
+            canvas.drawLine(r,r,width-r,r,pen)
+            if(value>0){
+                pen.color=mint
+                canvas.drawLine(r,r,r+(width-height)*value,r,pen)
             }
-            draw(1f,Color.rgb(54,62,69))
-            if(value>0)draw(value,mint)
         }
-    }
-    private val ring=Meter(true)
-    private val bar=Meter(false)
-    private val refresh=button("Refresh","Refresh platforms"){
-        FloatingDockModule.emit("refreshRequested")
-        if(!testing)reconcile(context.applicationContext,true)
-        else motion.pulse(ring)
     }
     private var screen=CameraCutoutDetector.read(wm,this)
     private var small=1
     private var short=1
     private var wide=1
     private var tall=1
+    private var topOffset=0
+    private var edgeInset=0
+    private var radius=0
+    private var blur=0
     private val collapseLater=Runnable {expand(false)}
     private val endTest=Runnable {DockStateManager.hideTest()}
     private val tick=object:Runnable {
@@ -122,49 +104,24 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             val ms=settings.optLong("end")-System.currentTimeMillis()
             if(ms<=0 || !DockPermissionManager.allowed(context)){DockStateManager.close();return}
             val seconds=(ms+999)/1000
-            timer.text="%02d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60)
+            val hours=seconds/3600
+            val tail="%02d:%02d".format(seconds/60%60,seconds%60)
+            timer.text="%02d:%s".format(hours,tail)
+            mini.text=if(hours>0)"$hours:$tail" else tail
             postDelayed(this,(ms-1)%1000+1)
         }
     }
     init {
-        background=shape;clipToOutline=true
-        shape.setStroke(maxOf(1,dp(1)),Color.argb(65,146,166,172))
-        leading.addView(ring,dp(18),dp(18))
-        leading.fill(mini)
-        trailing.fill(miniStatus)
-        trailing.addView(mark(),dp(23),dp(23))
-        pill.addView(leading,1,-1)
-        pill.addView(lens,1,1)
-        pill.addView(trailing,1,-1)
+        background=shape
+        clipToOutline=true
+        pill.addView(mark)
+        pill.addView(mini)
         pill.setOnClickListener{expand(true)}
-        panel.setPadding(dp(16),dp(10),dp(16),dp(12))
-        val head=row().apply{
-            addView(mark(),dp(30),dp(30));gap(6);fill(title);gap(6)
-            val countdown=row().apply {
-                orientation=LinearLayout.VERTICAL
-                addView(label("Until midnight",11,muted).apply{gravity=Gravity.END or Gravity.CENTER_VERTICAL},-1,dp(15))
-                timer.gravity=Gravity.END or Gravity.CENTER_VERTICAL
-                addView(timer,-1,dp(25))
-            }
-            addView(countdown,dp(102),dp(40))
-            setOnClickListener { expand(false) }
-            setOnLongClickListener { DockStateManager.dismiss(context);true }
-        }
-        panel.addView(head,-1,dp(42))
-        panel.addView(row().apply{fill(summary);addView(percent,dp(58),-1)},-1,dp(32))
-        panel.addView(bar,-1,dp(10))
-        panel.addView(scroll,-1,dp(52))
-        panel.addView(Space(c),-1,dp(9))
-        panel.addView(row().apply{
-            fill(refresh);gap(9)
-            fill(button("Dashboard","Open dashboard",true){
-                expand(false)
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("remainder://today"),context,MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                }.onFailure { runCatching {home(context).send()} }
-            },1.25f)
-        },-1,dp(40))
+        timer.setOnClickListener{expand(false)}
+        timer.setOnLongClickListener{DockStateManager.dismiss(context);true}
+        panel.addView(timer)
+        panel.addView(scroll)
+        panel.addView(bar)
         addView(panel,LayoutParams(1,1,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(pill,LayoutParams(1,1,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setOnClickListener {expand(!expanded)}
@@ -181,7 +138,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         }
     }
     fun change(config:JSONObject) {
-        val keys=listOf("width","height","expandedWidth","dockFullWidth","opacity","position","dockX","dockY","dockSpeed","dockTheme","dockIcons","end")
+        val keys=listOf("width","height","dockClock","expandedWidth","dockFullWidth","opacity","position","dockX","dockY","dockSpeed","dockTheme","dockIcons","end")
         var dirty=small==1
         for(key in keys)if(config.has(key) && settings.opt(key)!=config.opt(key)){
             settings.put(key,config.get(key));dirty=true
@@ -196,35 +153,55 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     fun arrange(){
         if(disposed)return
         screen=CameraCutoutDetector.read(wm,this)
-        val limit=(screen.width-dp(16)).coerceAtLeast(1)
+        val clock=settings.optBoolean("dockClock",true)
+        val ref=Policy.clockBounds(screen.width,screen.height+screen.status)
         val pos=settings.optString("position")
-        val manual=pos=="Manual"
-        val top=if(manual)dp(settings.optInt("dockY")) else 0
-        val hole=screen.cutout?.takeIf { it.top==0 && !it.isEmpty && it.bottom>top }
-        val gap=if(hole!=null)hole.width()+dp(8) else 0
-        small=minOf(limit,maxOf(dp(settings.optInt("width",164).coerceIn(125,320)),gap+dp(130)))
-        short=dp(settings.optInt("height",46).coerceIn(42,90))
-        val inset=if(Build.VERSION.SDK_INT>=28)maxOf(0,screen.status-top) else 0
-        if(inset>0)short=maxOf(short,inset+dp(14))
-        // Leave space for the lens. A corner camera gets an empty end cap.
+        val limit=(screen.width-dp(16)).coerceAtLeast(1)
+        topOffset=if(pos=="Manual")dp(settings.optInt("dockY")) else if(clock)ref.top else 0
+        val inset=if(Build.VERSION.SDK_INT>=28)maxOf(0,screen.status-topOffset) else 0
+        val hole=screen.cutout?.takeIf{ it.top==0 && !it.isEmpty && it.bottom>topOffset }
+        val gap=if(hole!=null)hole.width()+dp(5) else 0
+        small=minOf(limit,maxOf(if(clock)ref.width else dp(settings.optInt("width",164).coerceIn(125,320)),gap+dp(92)))
+        short=maxOf(if(clock)ref.height else dp(settings.optInt("height",46).coerceIn(36,90)),inset+dp(6))
         val left=Policy.offset(screen.width,small,dp(8),center(pos))
         val local=(hole?.centerX()?:0)-screen.left-left
         val overlaps=hole!=null && local+gap/2>0 && local-gap/2<small
-        val room=dp(55)
-        val pad=dp(9)
-        val mid=overlaps && local-gap/2>=room && small-local-gap/2>=room
-        val start=if(overlaps && !mid && local<small/2)maxOf(pad,local+gap/2) else pad
-        val end=if(overlaps && !mid && local>=small/2)maxOf(pad,small-local+gap/2) else pad
-        pill.setPadding(start,0,end,0)
-        val space=if(mid)gap else 0
-        val a=if(mid)local-space/2-start else (small-start-end)/2
-        leading.layoutParams=LinearLayout.LayoutParams(maxOf(1,a),-1)
-        lens.layoutParams=LinearLayout.LayoutParams(space,1)
-        trailing.layoutParams=LinearLayout.LayoutParams(maxOf(1,small-start-end-space-a),-1)
-        wide=if(settings.optBoolean("dockFullWidth",true)) screen.width
-            else maxOf(small,minOf(limit,dp(settings.optInt("expandedWidth",380).coerceIn(280,560))))
-        panel.setPadding(dp(16),inset+dp(10),dp(16),dp(12))
-        tall=minOf(screen.height+screen.status,inset+dp(if(scroll.visibility==GONE)155 else 207))
+        val iconSize=minOf(short*2/3,ref.icon)
+        val pad=if(clock)ref.iconInset else dp(10)
+        val timePad=if(clock)ref.timeInset else dp(11)
+        var iconStart=pad
+        var textEnd=small-timePad
+        var textStart=iconStart+iconSize+dp(4)
+        if(overlaps){
+            if(local-gap/2<iconStart+iconSize){
+                iconStart=maxOf(pad,local+gap/2)
+                textStart=iconStart+iconSize+dp(4)
+            }else if(textEnd-local-gap/2<dp(40)){
+                textEnd=local-gap/2
+            }else textStart=local+gap/2
+        }
+        mark.layoutParams=LayoutParams(iconSize,iconSize,Gravity.LEFT or Gravity.CENTER_VERTICAL).apply{leftMargin=iconStart}
+        mini.layoutParams=LayoutParams((textEnd-textStart).coerceAtLeast(1),-1,Gravity.LEFT).apply{leftMargin=textStart}
+        mini.setAutoSizeTextTypeUniformWithConfiguration(10,ref.timeSize.coerceAtLeast(11),1,android.util.TypedValue.COMPLEX_UNIT_PX)
+        edgeInset=if(clock)ref.side else if(settings.optBoolean("dockFullWidth",true))0 else dp(8)
+        wide=if(clock || settings.optBoolean("dockFullWidth",true))screen.width-2*edgeInset
+             else maxOf(small,minOf(limit,dp(settings.optInt("expandedWidth",380).coerceIn(280,560))))
+        radius=ref.radius
+        val hasIcons=scroll.visibility==VISIBLE
+        val minContent=dp(if(hasIcons)68 else 40)
+        tall=minOf(screen.height+screen.status,maxOf(ref.panelHeight,inset+minContent))
+        val available=(tall-inset).coerceAtLeast(1)
+        val side=ref.contentInset
+        val bottom=available/9
+        val thickness=maxOf(3,available/17)
+        val space=available/16
+        val iconHeight=if(hasIcons)available*46/100 else 0
+        val timeHeight=available-bottom-thickness-space-iconHeight
+        panel.setPadding(side,inset,side,bottom)
+        timer.layoutParams=LinearLayout.LayoutParams(-1,timeHeight.coerceAtLeast(1))
+        timer.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,minOf(ref.bigTimeSize,timeHeight*4/5).toFloat())
+        scroll.layoutParams=LinearLayout.LayoutParams(-1,iconHeight)
+        bar.layoutParams=LinearLayout.LayoutParams(-1,thickness).apply{topMargin=space}
         panel.layoutParams=LayoutParams(wide,tall,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         pill.layoutParams=LayoutParams(small,short,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         frame(fraction)
@@ -243,20 +220,25 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         val center=center(pos)
         params.width=small+((wide-small)*f).roundToInt()
         params.height=short+((tall-short)*f).roundToInt()
-        val edge=wide==screen.width
-        val margin=if(edge)(dp(8)*(1f-f)).roundToInt() else dp(8)
+        val margin=(dp(8)*(1f-f)+edgeInset*f).roundToInt()
         params.x=Policy.offset(screen.width,params.width,margin,center)
-        params.y=dp(if(pos=="Manual")settings.optInt("dockY") else 0)
-            .coerceIn(0,maxOf(0,screen.height-params.height))
-        val bottom=short/2f+(dp(26)-short/2f)*f
-        val top=if(edge && params.y==0)short/2f*(1-f) else bottom
-        shape.cornerRadii=floatArrayOf(top,top,top,top,bottom,bottom,bottom,bottom)
+        params.y=topOffset.coerceIn(0,maxOf(0,screen.height+screen.status-params.height))
+        shape.cornerRadius=short/2f+(radius-short/2f)*f
         val opacity=settings.optInt("opacity",95).coerceIn(50,100)/100f
-        params.alpha=opacity+(1f-opacity)*f
-        shape.setStroke(if(edge && f==1f)0 else dp(1),Color.argb(65,146,166,172))
+        params.alpha=opacity+(1f-opacity)*f.coerceIn(0f,1f)
         invalidateOutline()
         pill.alpha=(1-4*f).coerceIn(0f,1f)
-        panel.alpha=((f-.50f)*2).coerceIn(0f,1f)
+        panel.alpha=((f-.34f)/.66f).coerceIn(0f,1f)
+        panel.scaleX=.86f+.14f*f
+        panel.scaleY=panel.scaleX
+        if(Build.VERSION.SDK_INT>=31){
+            val next=if(panel.alpha<=0f)0 else ((1f-panel.alpha)*dp(9)).roundToInt()
+            if(blur!=next){
+                blur=next
+                panel.setRenderEffect(if(blur==0)null else RenderEffect.createBlurEffect(
+                    blur.toFloat(),blur.toFloat(),Shader.TileMode.CLAMP))
+            }
+        }
         pill.visibility=if(pill.alpha>0)VISIBLE else INVISIBLE
         panel.visibility=if(panel.alpha>0)VISIBLE else INVISIBLE
         if(isAttachedToWindow){
@@ -292,9 +274,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         count=total
         val done=(total-left.size).coerceAtLeast(0)
         val next=(100f*done/maxOf(total,1)).roundToInt()
-        mini.text=if(left.isEmpty())"Done" else "${left.size} left"
-        summary.text="$done done   ·   ${left.size} remaining"
-        pill.contentDescription="The Remainder, $next percent, ${left.size} remaining. Expand dock"
+        pill.contentDescription="Time until midnight. Expand dock"
         if(target!=next){
             target=next
             progressAnimation?.cancel()
@@ -302,9 +282,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                 duration=motion.duration(480)
                 addUpdateListener{
                     value=it.animatedValue as Float
-                    val text="${(100*value).roundToInt()}%"
-                    percent.text=text;miniStatus.text=text
-                    ring.invalidate();bar.invalidate()
+                    bar.invalidate()
                 }
                 start()
             }
@@ -315,7 +293,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             icons.removeAllViews()
             left.forEachIndexed { index,goal->
                 val icon=GoalIcon(context,goal).apply{
-                    background=rounded(surface,15)
+                    background=rounded(surface,10)
                     alpha=0f
                     animate().alpha(1f).setStartDelay(index.coerceAtMost(7)*30L).setDuration(motion.duration(230))
                     setOnClickListener{
@@ -329,9 +307,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
                         }else runCatching {home(context).send()}
                     }
                 }
-                icons.addView(icon,LinearLayout.LayoutParams(dp(42),dp(42)).apply {setMargins(dp(3),0,dp(3),0)})
+                icons.addView(icon,LinearLayout.LayoutParams(dp(34),dp(34)).apply {setMargins(dp(3),0,dp(3),0)})
             }
-            if(isAttachedToWindow)motion.pulse(ring)
+            if(isAttachedToWindow)motion.pulse(mark)
         }
     }
     fun exit(complete:Boolean,finish:()->Unit){
@@ -339,8 +317,9 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         removeCallbacks(tick);removeCallbacks(collapseLater);removeCallbacks(endTest)
         if(complete){
             progress(count,emptyList())
-            title.text="All goals complete"
-            motion.pulse(ring)
+            mini.text="✓"
+            timer.text="✓"
+            motion.pulse(mark)
         }
         if(!isShown){finish();return}
         val disappear=Runnable{if(!disposed)motion.appear(false,finish)}

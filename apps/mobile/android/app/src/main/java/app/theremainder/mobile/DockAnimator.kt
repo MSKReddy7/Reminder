@@ -2,7 +2,7 @@ package app.theremainder.mobile
 
 import android.animation.*
 import android.view.View
-import android.view.animation.PathInterpolator
+import android.view.animation.LinearInterpolator
 import androidx.dynamicanimation.animation.*
 
 internal class DockAnimator(private val root:View) {
@@ -10,13 +10,18 @@ internal class DockAnimator(private val root:View) {
     private var motion:ValueAnimator?=null
     private var fade:AnimatorSet?=null
     private var spring:SpringAnimation?=null
-    private val ease=PathInterpolator(.2f,.78f,.2f,1f)
+    private val ease=android.view.animation.PathInterpolator(.2f,.78f,.2f,1f)
     fun duration(ms:Long)=ms*100/speed.coerceIn(50,200)
     fun resize(from:Float,to:Float,frame:(Float)->Unit) {
         motion?.cancel()
-        motion=ValueAnimator.ofFloat(from,to).apply {
-            duration=this@DockAnimator.duration(if(to>from)330 else 245)
-            interpolator=ease
+        val opening=to>from
+        // Morph the bounds in the same phases as the timer, including its small settle.
+        val samples=if(opening)floatArrayOf(0f,.06f,.37f,.58f,.76f,.88f,.96f,1f,1.012f,1f)
+            else floatArrayOf(0f,.14f,.49f,.83f,.97f,1f)
+        val frames=FloatArray(samples.size){from+(to-from)*samples[it]}
+        motion=ValueAnimator.ofFloat(*frames).apply {
+            duration=this@DockAnimator.duration(if(opening)360 else 200)
+            interpolator=LinearInterpolator()
             addUpdateListener { frame(it.animatedValue as Float) }
             start()
         }

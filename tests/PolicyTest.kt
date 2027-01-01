@@ -18,6 +18,12 @@ fun main() {
             check(x>=0 && x+width<=1080)
         }
     }
+    val clock=Policy.clockBounds(1080,2408)
+    check(clock.width==398 && clock.height==96 && clock.top==17)
+    check(clock.side==11 && clock.panelHeight==266)
+    check(Policy.clockBounds(2408,1080).width==clock.width)
+    check(Policy.offset(1080,clock.width,20,540)==341)
+    check(Policy.offset(1080,1080-2*clock.side,clock.side,540)==11)
     val start = 1380L * 60000
     val end = 1440L * 60000
     check(Policy.shouldRing(start,start,end,0,false,1))

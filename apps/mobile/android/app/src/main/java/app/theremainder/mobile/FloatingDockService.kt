@@ -25,6 +25,7 @@ class FloatingDockService:Service() {
             .setContentTitle("The Remainder").setContentText("Floating dock active")
             .setSmallIcon(R.drawable.ic_reminder).setContentIntent(home(this))
             .setOnlyAlertOnce(true).setOngoing(false).setDeleteIntent(action(this,"dismissDock"))
+            .addAction(0,"Refresh",action(this,"refresh"))
             .addAction(0,"Dismiss dock",action(this,"dismissDock")).build()
         runCatching {
             if(Build.VERSION.SDK_INT>=34)startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

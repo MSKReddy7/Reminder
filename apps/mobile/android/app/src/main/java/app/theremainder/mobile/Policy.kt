@@ -15,6 +15,25 @@ internal object Policy {
         else -> night + (now-night)/interval*interval
     }
 
+    // Measurements from the 576 px portrait Clock recording. Keep the same
+    // scale in landscape using the short edge and center on the live cutout.
+    class ClockBounds(private val shortEdge:Int) {
+        private fun px(n:Int)=(n*shortEdge.coerceIn(1,1440)+288)/576
+        val top=px(9)
+        val width=px(212)
+        val height=px(51)
+        val icon=px(32)
+        val iconInset=px(16)
+        val timeInset=px(19)
+        val timeSize=px(20)
+        val side=px(6)
+        val radius=px(33)
+        val panelHeight=px(142)
+        val contentInset=px(32)
+        val bigTimeSize=px(26)
+    }
+    fun clockBounds(width:Int,height:Int)=ClockBounds(minOf(width,height))
+
     fun offset(screen: Int, width: Int, margin: Int, center: Int): Int {
         val room=(screen-width).coerceAtLeast(0)
         val inset=margin.coerceIn(0,room/2)
