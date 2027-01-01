@@ -35,7 +35,7 @@ class PracticeCheck(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             }.onFailure { finished.countDown() }
         }
         try {
-            finished.await(50, TimeUnit.SECONDS)
+            finished.await(160, TimeUnit.SECONDS)
         } finally {
             main.post {
                 host.removeReactInstanceEventListener(this)
@@ -54,7 +54,7 @@ class PracticeCheck(ctx: Context, params: WorkerParameters) : Worker(ctx, params
             tasks = manager
             manager.addTaskEventListener(this)
             val args = Arguments.createMap().apply { putBoolean("force",inputData.getBoolean("force",false)) }
-            taskId = manager.startTask(HeadlessJsTaskConfig("PracticeCheck",args,40000L,true))
+            taskId = manager.startTask(HeadlessJsTaskConfig("PracticeCheck",args,150000L,true))
         }.onFailure { finished.countDown() }
     }
 

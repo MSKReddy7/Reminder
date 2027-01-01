@@ -47,10 +47,10 @@ test("simulated local day, escalation and early or late completion", () => {
     assert.equal(stage(time.minute, 0).poll, 0);
   }
   const noon = Date.parse("2026-01-02T06:30:00Z");
-  assert.equal(checkSlot(noon - 1, zone, 720), 0);
-  assert.equal(checkSlot(noon + 299999, zone, 720), noon);
-  assert.equal(checkSlot(noon + 300000, zone, 720), noon + 300000);
-  assert.equal(checkSlot(noon + 12 * 3600000, zone, 720), 0);
+  assert.equal(checkSlot(noon - 1), noon - 60000);
+  assert.equal(checkSlot(noon + 59999), noon);
+  assert.equal(checkSlot(noon + 60000), noon + 60000);
+  assert.equal(checkSlot(noon + 12 * 3600000), noon + 12 * 3600000);
   assert.equal(stage(700, 1, [600, 800, 900]).level, 1);
 });
 test("midnight and accepted repeat, duplicates, future and yesterday excluded", () => {

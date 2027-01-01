@@ -163,7 +163,7 @@ export const useModel = create<Model>((set, get) => ({
         queryKey: ["recent", id],
         queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
         retry: false,
-        staleTime: 65000,
+        staleTime: 0,
       });
       if (!get().accounts.includes(a)) return;
       db.withTransactionSync(() => {
@@ -207,7 +207,7 @@ export const useModel = create<Model>((set, get) => ({
       reconcileHistory();
     } catch (e) {
       patch = {
-        ...(heatmapSite(a.platform) ? { attempted: Date.now() } : {}),
+        attempted: Date.now(),
         error: e instanceof Error ? e.message : "API unavailable",
       };
     } finally {

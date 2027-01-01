@@ -132,12 +132,14 @@ export default function Settings() {
       <Section
         title="Daily schedule"
         icon={Clock3}
-        subtitle={times[0] + " – 23:59 · Every 5 min"}
+        subtitle={"All-day checks · Every minute"}
       >
         <T color={c.dim}>
-          While any selected goal is pending, all selected accounts are checked
-          every 5 minutes from the first start time until midnight. Android can
-          delay background checks. Alerts stop when all goals are complete.
+          Enabled accounts are checked one at a time each minute, even after
+          completion. Android and site limits can delay checks. Clear the first
+          notification anytime. Evening reminders repeat every 30 minutes. Tap
+          anywhere to shrink the late-night countdown. Alerts stop when all
+          goals are complete.
         </T>
         {Platform.OS === "android" && (
           <Row>
@@ -180,9 +182,9 @@ export default function Settings() {
                 <T bold>
                   {
                     [
-                      "Ongoing notification",
-                      "Floating reminder",
-                      "Alarm notification",
+                      "Clearable progress",
+                      "Every 30 minutes",
+                      "Alarm and dock",
                     ][i]
                   }
                 </T>
@@ -226,10 +228,9 @@ export default function Settings() {
         />
         <Button label="Save schedule" active on={apply} />
         <T color={c.dim}>
-          The camera pill expands automatically. Tap − to collapse it, 5m to
-          snooze or × to dismiss. During alarm hours, ■ silences the current
-          alert. Locked screens use notifications. Sound and vibration follow
-          the system channel.
+          Tap anywhere to minimize the dock. Snooze or stop tonight from the
+          alarm notification. Locked screens use notifications. Sound and
+          vibration follow the system channel.
         </T>
         <Row>
           <Button
@@ -305,7 +306,7 @@ export default function Settings() {
         <Section
           title="Floating reminder"
           icon={PanelsTopLeft}
-          subtitle="Camera pill and expanded controls"
+          subtitle="Countdown and unfinished icons"
         >
           <Row>
             {["Auto", "Left", "Center", "Right"].map((x) => (

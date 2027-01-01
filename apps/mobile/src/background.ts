@@ -30,6 +30,7 @@ async function updateReminders(verifiedAt = 0) {
   const goals = accounts
     .filter((a) => a.enabled)
     .map((a) => ({
+      platform: a.platform,
       automatic: canSync(a),
       name: a.name,
       url: a.url,
@@ -46,7 +47,7 @@ async function updateReminders(verifiedAt = 0) {
     }),
   );
 }
-// Remove the previous 15-minute task on upgrade. AlarmManager now wakes a
+// Remove the previous 15-minute task on upgrade. Android now schedules a
 // short WorkManager job that can run the same adapters without an Activity.
 export async function retireLegacyTimer() {
   const old = "practice-local-refresh";
@@ -55,32 +56,23 @@ export async function retireLegacyTimer() {
 }
 let pendingCheck: Promise<void> | undefined;
 async function runCheck(force: boolean) {
-  const m = useModel.getState(),
-    o = m.options,
-    now = Date.now(),
-    day = clock(now, o.zone).day;
-  const slot = checkSlot(now, o.zone, o.minutes[0]);
-  const selected = m.accounts.filter((a) => a.enabled);
-  if (
-    !slot ||
-    resting(day, o) ||
-    o.pause > now ||
-    !selected.some((a) => !progress(a, m.events, now, o.zone).done)
-  ) {
-    await updateReminders();
-    return;
+  useModel.getState().roll();
+  const now = Date.now(),
+    slot = checkSlot(now);
+  let failed = false;
+  for (const { id } of useModel.getState().accounts) {
+    const m = useModel.getState();
+    const a = m.accounts.find((item) => item.id === id);
+    if (!a?.enabled || !canSync(a)) continue;
+    const last = Math.max(a.checked ?? 0, a.attempted ?? 0);
+    if (!force && last >= slot && last <= Date.now()) continue;
+    try {
+      await m.refresh(id);
+    } catch {
+      failed = true;
+    }
   }
-  const last = await Promise.allSettled(
-    selected
-      .filter(
-        (a) =>
-          canSync(a) &&
-          (force || Math.max(a.checked ?? 0, a.attempted ?? 0) < slot),
-      )
-      .map((a) => m.refresh(a.id)),
-  );
-  if (cloud() && !last.some((r) => r.status === "rejected"))
-    void sync(false).catch(() => {});
+  if (cloud() && !failed) void sync(false).catch(() => {});
   await updateReminders(now);
 }
 export function refreshSelected(force = false) {

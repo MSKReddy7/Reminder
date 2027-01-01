@@ -15,7 +15,7 @@ function stub(name: string, exports: unknown) {
     exports,
   } as NodeJS.Module;
 }
-test("headless checks respect noon, selection, completed goals and midnight", async (t) => {
+test("headless checks run sequentially all day, including after completion", async (t) => {
   const noon = Date.parse("2027-01-01T06:30:00Z");
   let now = noon - 1;
   t.mock.method(Date, "now", () => now);
@@ -40,6 +40,8 @@ test("headless checks respect noon, selection, completed goals and midnight", as
     target: 1,
   }));
   const events: Evidence[] = [];
+  let active = 0,
+    maxActive = 0;
   const calls: string[] = [];
   const model = {
     accounts,
@@ -47,6 +49,9 @@ test("headless checks respect noon, selection, completed goals and midnight", as
     roll: () => {},
     options: { zone, minutes: defaults, pause: 0 },
     refresh: async (id: string) => {
+      maxActive = Math.max(maxActive, ++active);
+      await Promise.resolve();
+      active--;
       calls.push(id);
       accounts.find((a) => a.id === id)!.checked = now;
     },
@@ -77,11 +82,16 @@ test("headless checks respect noon, selection, completed goals and midnight", as
   });
   require("../apps/mobile/src/background");
   await task!();
-  assert.equal(calls.length, 0);
+  assert.deepEqual(
+    calls,
+    accounts.map((a) => a.id),
+  );
+  assert.equal(maxActive, 1);
+  calls.length = 0;
   now = noon;
   await Promise.all([task!(), task!()]);
   assert.equal(calls.length, 8);
-  now += 299999;
+  now += 59999;
   await task!();
   assert.equal(calls.length, 8);
   now++;
@@ -102,15 +112,30 @@ test("headless checks respect noon, selection, completed goals and midnight", as
   assert.equal(calls.length, 16);
   assert.equal(snapshot!.goals.filter((g) => !g.done).length, 1);
   accounts[7].enabled = false;
-  now += 300000;
+  now += 60000;
   await task!();
-  assert.equal(calls.length, 16);
+  assert.equal(calls.length, 23);
   assert.equal(snapshot!.goals.length, 7);
   assert.ok(snapshot!.goals.every((g) => g.done));
   now = noon + 12 * 3600000;
   await task!();
-  assert.equal(calls.length, 16);
+  assert.equal(calls.length, 30);
   now = noon + 24 * 3600000;
   await task!();
-  assert.equal(calls.length, 23);
+  assert.equal(calls.length, 37);
+  now = noon;
+  await task!();
+  assert.equal(calls.length, 44);
+  // A provider failure cannot prevent subsequent accounts from running.
+  now += 60000;
+  const original = model.refresh;
+  model.refresh = async (id) => {
+    if (id === "leetcode") throw new Error("offline");
+    await original(id);
+  };
+  await task!();
+  assert.deepEqual(
+    calls.slice(44),
+    accounts.filter((a) => a.enabled && a.id !== "leetcode").map((a) => a.id),
+  );
 });

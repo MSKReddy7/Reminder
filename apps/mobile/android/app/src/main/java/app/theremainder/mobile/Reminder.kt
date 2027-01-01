@@ -57,14 +57,14 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             if (alarm) {
                 val nm = c.getSystemService(NotificationManager::class.java)
                 if (!nm.areNotificationsEnabled()) return@post
-                val shown = Pill.show(c,o,sample,sample.take(2),true)
+                val shown = Pill.show(c,o,sample.take(2))
                 val channel = alarmChannel(c,o,shown)
                 nm.notify(93, NotificationCompat.Builder(c,channel)
                     .setContentTitle("Practice alarm test").setSmallIcon(R.drawable.ic_reminder)
                     .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setTimeoutAfter(5000).setAutoCancel(true).setContentIntent(home(c)).build())
             } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
-                Pill.show(c,o,sample,sample.take(2))
+                Pill.show(c,o,sample.take(2))
             } else settings("overlay")
         }
     }
@@ -118,11 +118,14 @@ class ReminderReceiver : BroadcastReceiver() {
         val prefs = state(context)
         val day = JSONObject(prefs.getString("snapshot","{}")!!).optString("day")
         val action = intent.action.orEmpty()
-        if(action=="snoozeCard") {
-            prefs.edit().putLong("hidden",System.currentTimeMillis()+Policy.interval).apply()
-            Pill.hide()
+        if(action==Intent.ACTION_TIME_CHANGED || action==Intent.ACTION_TIMEZONE_CHANGED) {
+            WorkManager.getInstance(context).cancelAllWorkByTag("practice-minute")
+            prefs.edit().remove("ring").remove("shown").remove("requested").remove("verified").remove("backup").apply()
+            Pill.hideReminder()
+            val nm=context.getSystemService(NotificationManager::class.java)
+            listOf(91,92,94).forEach { nm.cancel(it) }
         }
-        if(action=="stop" || action.startsWith("snooze:")) Pill.hide()
+        if(action=="stop" || action.startsWith("snooze:")) Pill.hideReminder()
         if (action == "stop") prefs.edit().putString("stop",day).apply()
         if (action.startsWith("snooze:")) {
             val mins = action.substringAfter(':').toLongOrNull() ?: return
@@ -169,7 +172,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         tomorrow.set(Calendar.MILLISECOND,0)
         o.put("end",tomorrow.timeInMillis)
         prefs.edit().putString("snapshot",o.toString()).remove("ring").remove("stop").remove("hidden").remove("shown").remove("verified").remove("requested").apply()
-        nm.cancel(91); nm.cancel(92); Pill.hide()
+        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hideReminder()
     }
     val end = o.getLong("end")
     val left = goals.filterNot { it.getBoolean("done") }
@@ -188,113 +191,107 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val enabled = listOf("notify","float","alarm").any { o.getBoolean(it) }
     val allowed = nm.areNotificationsEnabled()
     fun clear() {
-        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hide()
+        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hideReminder()
     }
     fun at(m:Int):Long = (calendar.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
     }.timeInMillis
     val times = (0..2).map { i -> at(o.getJSONArray("minutes").getInt(i)) }
-    if (left.isEmpty() || skip || pause>now || now<times[0]) {
-        clear()
-        WorkManager.getInstance(c).cancelUniqueWork("practice-backup")
-        if (goals.isNotEmpty() && !o.getBoolean("vacation")) {
-            val next = when {
-                left.isEmpty() || skip -> end
-                pause>now -> minOf(end,maxOf(pause,times[0]))
-                else -> times[0]
-            }
-            arm(next, enabled && allowed && next<end)
+    // Keep network work independent of notification permissions, completion and quiet hours.
+    val work = WorkManager.getInstance(c)
+    if (goals.any { it.optBoolean("automatic",true) }) {
+        val slot = Policy.checkSlot(now)
+        val due = slot + 60000L
+        if (prefs.getLong("backup",0)!=due) {
+            prefs.edit().putLong("backup",due).apply()
+            // A new minute must not cancel the worker currently handing off to it.
+            work.enqueueUniqueWork("practice-minute-$due",ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<ReminderWork>().addTag("practice-minute")
+                    .setInitialDelay(due-now,TimeUnit.MILLISECONDS).build())
         }
-        return
+        val requested = prefs.getLong("requested",0)
+        if(force || requested !in slot..now) {
+            prefs.edit().putLong("requested",now).apply()
+            work.enqueueUniqueWork("practice-check",ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<PracticeCheck>().setInputData(workDataOf("force" to force)).build())
+        }
+    } else if (prefs.contains("backup")) {
+        prefs.edit().remove("backup").remove("requested").apply()
+        work.cancelAllWorkByTag("practice-minute")
     }
-    val slot = Policy.slot(now,times[0])
-    val nextCheck = Policy.nextCheck(now,times[0],end,left.size)
     val from = at(o.optInt("quietStart"))
     val until = at(o.optInt("quietEnd"))
     val quiet = (from<until && now>=from && now<until) || (from>until && (now>=from || now<until))
-    val display = enabled && allowed && !quiet
-    val precise = display && (o.getBoolean("notify") || nextCheck>=times[1] && o.getBoolean("float") || nextCheck>=times[2] && o.getBoolean("alarm"))
-    var next = (times.filter { it>now } + nextCheck).min()
-    if(from!=until) {
-        if(from>now) next=minOf(next,from)
-        if(until>now) next=minOf(next,until)
-    }
-    // With inexact alarms Android may batch ticks. A delayed worker can update the notification sooner.
-    if (!precise || !exact(c)) {
-        val backup = OneTimeWorkRequestBuilder<ReminderWork>()
-            .setInitialDelay((next-now).coerceAtLeast(1),TimeUnit.MILLISECONDS).build()
-        val work = WorkManager.getInstance(c)
-        if(prefs.getLong("backup",0)!=next) {
-            prefs.edit().putLong("backup",next).apply()
-            work.enqueueUniqueWork("practice-backup", ExistingWorkPolicy.REPLACE, backup)
-        }
-    }
-    val checked = prefs.getLong("verified",0)
-    val requested = prefs.getLong("requested",0)
-    if(goals.any { it.optBoolean("automatic",true) } && (force || checked<slot) && (force || requested<slot || requested>now)) {
-        prefs.edit().putLong("requested",now).apply()
-        val work = OneTimeWorkRequestBuilder<PracticeCheck>()
-            .setInputData(workDataOf("force" to force)).build()
-        WorkManager.getInstance(c).enqueueUniqueWork("practice-check", ExistingWorkPolicy.KEEP,work)
-        // Keep the next wakeup armed even if Android kills the process during a network call.
-        arm(next,precise)
-        Handler(Looper.getMainLooper()).postDelayed({reconcile(c)},45000)
-        return
-    }
-    if(!display) {
+    if (left.isEmpty() || skip || pause>now || now<times[0] || !enabled || !allowed || quiet) {
         clear()
-        arm(next)
+        if (goals.isNotEmpty() && !o.getBoolean("vacation")) {
+            val next = when {
+                left.isEmpty() || skip || !enabled || !allowed -> end
+                pause>now -> minOf(end,maxOf(pause,times[0]))
+                quiet -> if(until>now) until else end
+                else -> times[0]
+            }
+            arm(next, next<end)
+        }
         return
     }
-    if(checked<slot && requested>=slot && now-requested<44000) {
-        arm(next,precise)
-        return
+    val slot = Policy.noticeSlot(now,times[0],times[1],times[2])
+    var next = when {
+        now<times[1] -> times[1]
+        now<times[2] -> minOf(slot+Policy.halfHour,times[2])
+        else -> end
     }
-    var alarmId=alarmChannel(c,o)
+    if(from!=until && from>now) next=minOf(next,from)
+    val alarmId=alarmChannel(c,o)
     val names = left.joinToString { it.getString("name") }
     val done = goals.size-left.size
     fun notice(channel:String) = NotificationCompat.Builder(c,channel)
         .setSmallIcon(R.drawable.ic_reminder).setContentTitle("$done of ${goals.size} complete · ${left.size} remaining")
         .setContentText(names).setStyle(NotificationCompat.BigTextStyle().bigText(names))
         .setContentIntent(home(c)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-        .setTimeoutAfter((end-now).coerceAtLeast(1))
-    val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
-    val ring = prefs.getLong("ring",0)
-    val alarmStage = now>=times[2] && o.getBoolean("alarm")
-    val ringing = Policy.shouldRing(now,times[2],end,ring,!active,left.size)
-    val floating = now>=times[1] && o.getBoolean("float")
-    if (!floating || (alarmStage && !active)) {
-        Pill.hide(); nm.cancel(94)
-    } else if (alarmStage) {
-        nm.cancel(94)
-        if (ringing && Pill.show(c,o,goals,left,true)) alarmId=alarmChannel(c,o,true)
-    } else if (prefs.getLong("shown",0)!=slot && prefs.getLong("hidden",0)<=now) {
-        prefs.edit().putLong("shown",slot).apply()
-        if(!Pill.show(c,o,goals,left)) {
-            nm.notify(94,notice("evening").setOngoing(false).setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH).setTimeoutAfter(minOf(Policy.interval,end-now))
-                .addAction(0,"Dismiss",action(c,"dismiss")).build())
+        .setOngoing(false).setAutoCancel(true).setTimeoutAfter((next-now).coerceAtLeast(1))
+    if(now<times[2]) {
+        Pill.hideReminder()
+        nm.cancel(92)
+        val evening = now>=times[1]
+        val id = if(evening) 94 else 91
+        nm.cancel(if(evening) 91 else 94)
+        if(!o.getBoolean(if(evening) "float" else "notify")) nm.cancel(id)
+        else {
+            val fresh=prefs.getLong("shown",0)!=slot
+            // Update an existing notice in place, never recreate one the user cleared.
+            if(fresh || (prefs.getString("names","")!=names && nm.activeNotifications.any { it.id==id })) {
+                val n=notice(if(evening) "evening" else "progress")
+                    .setOnlyAlertOnce(!fresh).setProgress(goals.size,done,false)
+                    .addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh"))
+                nm.notify(id,n.build())
+                prefs.edit().putLong("shown",slot).putString("names",names).apply()
+            }
         }
-    }
-    if(floating && !alarmStage && prefs.getLong("hidden",0)>now) next=minOf(next,prefs.getLong("hidden",0))
-    if (Policy.showProgress(now,times[0],o.getBoolean("notify"),floating,allowed)) {
-        nm.notify(91,notice("progress").setOngoing(true).setOnlyAlertOnce(true).setProgress(goals.size,done,false)
-            .addAction(0,"Dashboard",home(c)).addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh")).build())
-    } else nm.cancel(91)
-    if (active && alarmStage) {
-        if (ringing) {
-            val alarm = notice(alarmId).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
+    } else {
+        nm.cancel(91); nm.cancel(94)
+        val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
+        val ring = prefs.getLong("ring",0)
+        if (!active) {
+            nm.cancel(92); Pill.hideReminder()
+        } else if (Policy.shouldRing(now,times[2],end,ring,false,left.size)) {
+            val shown=Pill.show(c,o,left)
+            val alarm = notice(if(shown) alarmChannel(c,o,true) else alarmId)
+                .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setTimeoutAfter(minOf(20000L,end-now))
                 .setContentIntent(openGoal(c,left.first())).addAction(0,"Stop tonight",action(c,"stop"))
             o.getString("snooze").split(",").take(2).forEach { alarm.addAction(0,"$it min",action(c,"snooze:$it")) }
             nm.notify(92,alarm.build())
             val repeat = o.getLong("repeat")
-            val due = if(repeat==5L) nextCheck else Policy.nextRing(now,repeat,end)
+            val due = if(repeat==5L) minOf(end,slot+Policy.interval) else Policy.nextRing(now,repeat,end)
             prefs.edit().putLong("ring",due).apply()
             next=minOf(next,due)
-        } else if(ring>now) next=minOf(next,ring)
-    } else nm.cancel(92)
-    arm(next,precise)
+        } else {
+            Pill.update(left)
+            if(ring>now) next=minOf(next,ring)
+        }
+    }
+    arm(next,true)
 }
 
 private fun alarmChannel(c: Context, o: JSONObject, cardVisible: Boolean = false): String {
@@ -355,9 +352,9 @@ private fun deliverTest(c: Context) {
     val again = round==1 && runCatching {
         planTest(c, due+Policy.interval,2)
     }.isSuccess
-    val sample = listOf(JSONObject().put("done",false).put("name","Reminder test").put("url","remainder://today"))
+    val sample = listOf(JSONObject().put("done",false).put("name","LeetCode").put("url","remainder://today"))
     settings.put("testLabel","Test $round/2")
-    val shown=Pill.show(c,settings,sample,sample,true)
+    val shown=Pill.show(c,settings,sample)
     val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings,shown))
         .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
         .setContentTitle("Reminder test $round of 2").setSmallIcon(R.drawable.ic_reminder)

@@ -4,13 +4,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
-import android.app.NotificationManager
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.os.*
 import android.provider.Settings
-import android.text.TextUtils
 import android.view.*
 import android.view.animation.PathInterpolator
 import android.widget.*
@@ -20,17 +18,19 @@ import kotlin.math.roundToInt
 internal object Pill {
     private var card: CameraCard? = null
     fun hideTest() { if(card?.testing == true) hide() }
-    fun hide() {
+    fun hideReminder() { if(card?.testing == false) hide() }
+    private fun hide() {
         card?.dispose()
         card = null
     }
 
-    fun show(c: Context, data: JSONObject, goals: List<JSONObject>, remaining: List<JSONObject>, alarm: Boolean = false): Boolean {
+    fun update(left: List<JSONObject>) { card?.takeUnless { it.testing }?.icons(left) }
+    fun show(c: Context, data: JSONObject, remaining: List<JSONObject>): Boolean {
         if(Build.VERSION.SDK_INT < 26 || remaining.isEmpty() || !Settings.canDrawOverlays(c) ||
             c.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return false
         hide()
         return runCatching {
-            val view = CameraCard(c,data,goals,remaining,alarm)
+            val view = CameraCard(c,data,remaining)
             card = view
             view.present()
             true
@@ -41,8 +41,7 @@ internal object Pill {
 // Animate the actual overlay bounds so touches outside the visible card pass through.
 private class CameraCard(
     private val c: Context, private val data: JSONObject,
-    private val goals: List<JSONObject>, private val remaining: List<JSONObject>,
-    private val alarm: Boolean
+    remaining: List<JSONObject>
 ) : FrameLayout(c) {
     val testing = data.optString("testLabel").isNotEmpty()
     private val wm = c.getSystemService(WindowManager::class.java)
@@ -57,17 +56,14 @@ private class CameraCard(
         else -> cutout?.centerX() ?: screen/2
     }
     private val wide = minOf(screen-dp(20),dp(480))
-    private val tall = dp(152)
+    private val tall = dp(124)
     private val small = minOf(wide,dp(data.optInt("width",164).coerceIn(125,320)))
     private val short = dp(data.optInt("height",46).coerceIn(42,90))
-    private val mint = Color.rgb(100,241,199)
-    private val muted = Color.rgb(177,185,196)
-    private val red = Color.rgb(255,103,105)
-    private val dim = Color.rgb(37,40,46)
     private val shape = GradientDrawable().apply { setColor(Color.rgb(7,8,11)); cornerRadius=short/2f }
     private val params = WindowManager.LayoutParams(small,short,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
         PixelFormat.TRANSLUCENT).apply {
         gravity=Gravity.TOP or Gravity.LEFT
         x=Policy.offset(screen,small,dp(10),center)
@@ -82,102 +78,85 @@ private class CameraCard(
     private var fraction=0f
 
     private var disposed=false
-    private val expire=Runnable { animateTo(false,true) }
+    private var expanded=true
+    private val expire=Runnable { animateTo(false) }
     private val expand=Runnable { animateTo(true) }
-    private val done=goals.size-remaining.size
-    private val demo=data.optString("testLabel")
-    private val names=remaining.joinToString("  ·  ") { it.getString("name") }
-
-    private fun text(value:String,size:Int,color:Int=Color.WHITE,bold:Boolean=false) = TextView(c).apply {
-        text=value; textSize=size.toFloat(); setTextColor(color)
-        typeface=Typeface.create(if(bold) "sans-serif-medium" else "sans-serif",Typeface.NORMAL)
-        gravity=Gravity.CENTER_VERTICAL
+    private val closeTest=Runnable { dispose() }
+    private val row=LinearLayout(c).apply { gravity=Gravity.CENTER }
+    private var iconKey=""
+    private fun timer(size:Int)= TextView(c).apply {
+        typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        setTextColor(Color.WHITE)
+        textSize=size.toFloat()
+        gravity=Gravity.CENTER
+        fontFeatureSettings="tnum"
         isSingleLine=true
-        ellipsize=TextUtils.TruncateAt.END
         includeFontPadding=false
+        setAutoSizeTextTypeUniformWithConfiguration(9,size,1,android.util.TypedValue.COMPLEX_UNIT_DIP)
     }
-    private fun ring() = object:View(c) {
-        val brush=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style=Paint.Style.STROKE; strokeWidth=dp(3).toFloat(); strokeCap=Paint.Cap.ROUND
+    private val big=timer(35)
+    private val mini=timer(16)
+    private val tick=object:Runnable {
+        override fun run() {
+            if(disposed)return
+            val ms=data.getLong("end")-System.currentTimeMillis()
+            if(ms<=0) { dispose();return }
+            val seconds=(ms+999)/1000
+            val value=if(seconds>=3600) "%d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60)
+                else "%02d:%02d".format(seconds/60,seconds%60)
+            big.text=value
+            mini.text=value
+            postDelayed(this,(ms-1)%1000+1)
         }
-        override fun onDraw(canvas:Canvas) {
-            val p=brush.strokeWidth
-            val bounds=RectF(p,p,width-p,height-p)
-            brush.color=Color.rgb(54,61,66)
-            canvas.drawOval(bounds,brush)
-            brush.color=mint
-            canvas.drawArc(bounds,-90f,360f*done/goals.size,false,brush)
+    }
+
+    fun icons(left:List<JSONObject>) {
+        val key=left.joinToString { it.optString("platform",it.optString("name")) }
+        if(iconKey==key)return
+        iconKey=key
+        row.removeAllViews()
+        val cell=minOf(dp(48),(wide-dp(24))/left.size)
+        left.forEach { goal ->
+            row.addView(GoalIcon(c,goal),cell,minOf(cell,dp(44)))
         }
     }
-    private fun LinearLayout.fill(view:View) = addView(view,LinearLayout.LayoutParams(0,-1,1f))
-    private fun LinearLayout.gap(n:Int) = addView(Space(c),dp(n),1)
-    private fun control(label:String,description:String,color:Int,backgroundColor:Int,size:Int=15,click:()->Unit):TextView =
-        text(label,size,color,true).apply {
-            contentDescription=description
-            gravity=Gravity.CENTER
-            background=GradientDrawable().apply { cornerRadius=dp(24).toFloat();setColor(backgroundColor) }
-            setOnClickListener { click() }
-        }
-    private fun dismiss() {
-        if(alarm) c.getSystemService(NotificationManager::class.java).cancel(if(testing) data.optInt("testNotification",95) else 92)
-        animateTo(false,true)
-    }
-    private fun open(dashboard:Boolean) {
-        dismiss()
-        if(!testing)runCatching { (if(dashboard) home(c) else openGoal(c,remaining.first())).send() }
-    }
+
     init {
         background=shape
         clipToOutline=true
-        compact.apply {
-            gravity=Gravity.CENTER
-            gap(12);addView(ring(),dp(24),dp(24));gap(6)
-            fill(text(if(testing) demo else "${remaining.size} left",14,Color.WHITE,true))
-            addView(control("×","Dismiss",muted,Color.TRANSPARENT,22){dismiss()},dp(42),-1)
-            setOnClickListener { animateTo(true) }
-        }
         panel.orientation=LinearLayout.VERTICAL
-        panel.setPadding(dp(16),dp(9),dp(16),dp(12))
-        val header=LinearLayout(c).apply {
-            gravity=Gravity.CENTER_VERTICAL
-            addView(ring(),dp(27),dp(27));gap(8)
-            fill(text(if(testing) demo else "$done / ${goals.size} complete",15,mint,true))
-            addView(text(if(alarm)"Practice alarm" else "Daily practice",13,muted))
-            addView(control("−","Collapse",Color.WHITE,Color.TRANSPARENT,23){animateTo(false)},dp(42),dp(42))
-            setOnClickListener { animateTo(false) }
-        }
-        panel.addView(header,-1,dp(42))
-        panel.addView(text(names,19,Color.WHITE,true).apply {setOnClickListener { open(true) }},-1,dp(33))
-        panel.addView(Space(c),1,dp(10))
-        val buttons=LinearLayout(c).apply {
-            gravity=Gravity.CENTER_VERTICAL
-            fill(control("Practise  ↗","Practise on "+remaining.first().getString("name"),Color.BLACK,mint){open(false)})
-            gap(8)
-            if(wide>=dp(334)){
-                addView(control("Goals","Open dashboard",Color.WHITE,dim,14){open(true)},dp(72),dp(46))
-                gap(8)
-            }
-            addView(control("5m","Snooze five minutes",Color.WHITE,dim,14){
-                if(!testing)runCatching { action(c,if(alarm)"snooze:5" else "snoozeCard").send() }
-                dismiss()
-            },dp(46),dp(46))
-            gap(8)
-            addView(control(if(alarm)"■" else "×",if(alarm)"Silence this alarm" else "Dismiss reminder",
-                if(alarm)red else Color.WHITE,if(alarm)Color.rgb(58,24,30) else dim,if(alarm)18 else 23){dismiss()},dp(46),dp(46))
-        }
-        panel.addView(buttons,-1,dp(46))
+        panel.gravity=Gravity.CENTER
+        panel.addView(big,-1,dp(50))
+        panel.addView(row,-1,dp(50))
+        icons(remaining)
+        compact.gravity=Gravity.CENTER
+        compact.addView(mini,LinearLayout.LayoutParams(0,-1,1f))
+        compact.addView(Space(c),dp(22),1)
+        val badge=FrameLayout(c)
+        badge.addView(ImageView(c).apply { setImageResource(R.drawable.mark) },
+            LayoutParams(dp(30),dp(30),Gravity.CENTER))
+        compact.addView(badge,LinearLayout.LayoutParams(0,-1,1f))
         panel.visibility=INVISIBLE
         addView(panel,LayoutParams(wide,tall,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(compact,LayoutParams(small,short,Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        setOnClickListener { animateTo(!expanded) }
+    }
+
+    override fun dispatchTouchEvent(event:MotionEvent):Boolean {
+        if(event.actionMasked==MotionEvent.ACTION_OUTSIDE) {
+            if(expanded)animateTo(false)
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
     fun present() {
         wm.addView(this,params)
-        post { if(!disposed){
-            if(testing) android.util.Log.i("ReminderTest","$demo overlayAttached=$isAttachedToWindow")
-            postDelayed(expand,460)
-        }}
+        post(tick)
+        postDelayed(expand,460)
+        if(testing)postDelayed(closeTest,15000)
     }
-    private fun animateTo(full:Boolean,close:Boolean=false) {
+    private fun animateTo(full:Boolean) {
+        expanded=full
         if(disposed)return
         removeCallbacks(expand); removeCallbacks(expire)
         animator?.removeAllListeners();animator?.cancel()
@@ -203,7 +182,7 @@ private class CameraCard(
             addListener(object: AnimatorListenerAdapter(){
                 override fun onAnimationEnd(animation:Animator) {
                     if(disposed)return
-                    if(close) dispose() else postDelayed(expire,if(full)20000L else 10000L)
+                    if(full)postDelayed(expire,20000L)
                 }
             })
             start()
@@ -212,8 +191,40 @@ private class CameraCard(
     fun dispose() {
         if(disposed)return
         disposed=true
+        removeCallbacks(tick);removeCallbacks(closeTest)
         animator?.removeAllListeners();animator?.cancel()
         removeCallbacks(expand);removeCallbacks(expire)
         runCatching { wm.removeViewImmediate(this) }
+    }
+}
+
+// Match the dashboard symbols, with distinct colours on the dark dock.
+private class GoalIcon(c:Context, goal:JSONObject):View(c) {
+    private val id=goal.optString("platform",goal.optString("name")).lowercase()
+    private val glyph=when(id) {
+        "leetcode" -> "#FFB84D" to "M15 2L5 12Q3 14 5 16L10 21Q12 23 15 21L18 18 M8 9Q12 5 16 9L19 12 M11 15H22"
+        "github" -> "#F4F5FA" to "M9 22V18Q9 16 10 15C3 15 2 9 5 6L5 2L9 4Q12 3 15 4L19 2L19 6C22 9 21 15 14 15Q15 16 15 18V22M9 19C4 20 5 16 2 16"
+        "codeforces" -> "#6AB6FF" to "M5 19V10M12 19V4M19 19V13"
+        "codechef" -> "#E9BA92" to "M5 21H19V13C25 11 22 4 17 6C15 0 9 0 7 6C2 4 -1 11 5 13ZM5 17H19"
+        "hackerrank" -> "#55E397" to "M12 1L21 6V18L12 23L3 18V6ZM9 8V16M15 8V16M9 12H15"
+        "gfg" -> "#62CD90" to "M10 10A5 5 0 1 0 11 14H4M14 10A5 5 0 1 1 13 14H20"
+        "tuf" -> "#FF685B" to "M5 12L12 5L19 12M5 19L12 12L19 19"
+        "monkeytype" -> "#FADA4A" to "M2 5H22V19H2ZM6 9H6.2M10 9H10.2M14 9H14.2M18 9H18.2M7 14H17"
+        else -> "#77ECC2" to "M8 6L2 12L8 18M16 6L22 12L16 18"
+    }
+    private val path=androidx.core.graphics.PathParser.createPathFromPathData(glyph.second)
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeWidth=if(id=="codeforces")4f else 2f
+        strokeJoin=Paint.Join.ROUND
+        strokeCap=Paint.Cap.ROUND
+        color=Color.parseColor(glyph.first)
+    }
+    init { contentDescription=goal.optString("name") }
+    override fun onDraw(canvas:Canvas) {
+        val size=minOf(width,height)*.67f
+        canvas.translate((width-size)/2,(height-size)/2)
+        canvas.scale(size/24f,size/24f)
+        path?.let { canvas.drawPath(it,paint) }
     }
 }

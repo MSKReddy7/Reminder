@@ -147,18 +147,12 @@ function Monitor() {
   useEffect(() => {
     void retireLegacyTimer().catch(() => {});
   }, []);
-  const slot = checkSlot(now, o.zone, o.minutes[0]);
+  const slot = checkSlot(now);
   useEffect(() => {
-    if (
-      !slot ||
-      paused ||
-      !pending.length ||
-      AppState.currentState !== "active"
-    )
-      return;
+    if (!goals.length || AppState.currentState !== "active") return;
     if (Platform.OS === "android") return; // Native scheduler also runs in the foreground.
     void refreshSelected().catch(() => {});
-  }, [slot, paused, pending.length]);
+  }, [slot, goals.length]);
   const payload = JSON.stringify({
     ...o,
     end,
@@ -168,6 +162,7 @@ function Monitor() {
       name: a.name,
       url: a.url,
       done: a.done,
+      platform: a.platform,
       automatic: canSync(a),
     })),
   });
@@ -240,15 +235,6 @@ function Today({ navigation }: any) {
   const show = goals.filter(
     (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
   );
-  const next =
-    minute >= o.minutes[0]
-      ? minute + 5 - ((minute - o.minutes[0]) % 5)
-      : o.minutes.find(
-          (start, i) =>
-            start > minute &&
-            [o.notify, o.float, o.alarm][i] &&
-            !quiet(start, o.quietStart, o.quietEnd),
-        );
   const status = paused
     ? "Paused"
     : !pending.length
@@ -259,13 +245,13 @@ function Today({ navigation }: any) {
           ? "Quiet hours"
           : plan.level >= 3 && o.alarm
             ? "Alarm"
-            : plan.level >= 2 && o.float
-              ? "Floating"
-              : plan.level >= 1 && o.notify
+            : plan.level === 2 && o.float
+              ? "Every 30 min"
+              : plan.level === 1 && o.notify
                 ? "On"
                 : "Resting";
   const refresh = () => {
-    for (const a of goals) if (canSync(a)) void m.refresh(a.id);
+    void refreshSelected(true).catch(() => {});
   };
   return (
     <Animated.ScrollView
@@ -683,7 +669,7 @@ function Today({ navigation }: any) {
                           {a.rule === "Daily submissions" && (
                             <T size={13} color={c.dim}>
                               {heatmapSite(a.platform)
-                                ? "Public heatmap · 5 min checks"
+                                ? "Public heatmap · 1 min checks"
                                 : "Submission calendar · All attempts count"}
                               {a.platform === "leetcode" ? " · UTC dates" : ""}
                             </T>
@@ -806,9 +792,7 @@ function Today({ navigation }: any) {
           </View>
           <T color={c.dim} size={12} style={{ textAlign: "center" }}>
             {time} · {o.zone}
-            {next && next < 1440 && !paused && pending.length
-              ? " · Next check in " + fmt(next - minute)
-              : ""}
+            {goals.some(canSync) ? " · Checks every minute" : ""}
           </T>
         </>
       )}
