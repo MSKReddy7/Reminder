@@ -50,18 +50,21 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         Handler(Looper.getMainLooper()).post {
             val c = ctx.applicationContext
             val o = JSONObject(state(c).getString("snapshot",null) ?: return@post)
+            val sample = listOf("LeetCode","Codeforces","GitHub","Monkeytype").mapIndexed { i,name ->
+                JSONObject().put("done",i>=2).put("name",name).put("url","remainder://today")
+            }
+            o.put("testLabel","Preview").put("testNotification",93)
             if (alarm) {
                 val nm = c.getSystemService(NotificationManager::class.java)
                 if (!nm.areNotificationsEnabled()) return@post
-                val channel = alarmChannel(c,o)
+                val shown = Pill.show(c,o,sample,sample.take(2),true)
+                val channel = alarmChannel(c,o,shown)
                 nm.notify(93, NotificationCompat.Builder(c,channel)
                     .setContentTitle("Practice alarm test").setSmallIcon(R.drawable.ic_reminder)
                     .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setTimeoutAfter(5000).setAutoCancel(true).setContentIntent(home(c)).build())
             } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
-                val sample = listOf(JSONObject().put("done",false).put("name","Preview").put("url","remainder://today"))
-                Pill.show(c,o,sample,sample)
-                Handler(Looper.getMainLooper()).postDelayed({Pill.hide();reconcile(c)},5000)
+                Pill.show(c,o,sample,sample.take(2))
             } else settings("overlay")
         }
     }
@@ -115,6 +118,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val prefs = state(context)
         val day = JSONObject(prefs.getString("snapshot","{}")!!).optString("day")
         val action = intent.action.orEmpty()
+        if(action=="snoozeCard") {
+            prefs.edit().putLong("hidden",System.currentTimeMillis()+Policy.interval).apply()
+            Pill.hide()
+        }
+        if(action=="stop" || action.startsWith("snooze:")) Pill.hide()
         if (action == "stop") prefs.edit().putString("stop",day).apply()
         if (action.startsWith("snooze:")) {
             val mins = action.substringAfter(':').toLongOrNull() ?: return
@@ -129,7 +137,7 @@ class ReminderReceiver : BroadcastReceiver() {
 internal fun state(c: Context) = c.getSharedPreferences("reminder", Context.MODE_PRIVATE)
 private fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 private const val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-private fun action(c: Context, value: String) = PendingIntent.getBroadcast(c,0,Intent(c,ReminderReceiver::class.java).setAction(value),flags)
+internal fun action(c: Context, value: String) = PendingIntent.getBroadcast(c,0,Intent(c,ReminderReceiver::class.java).setAction(value),flags)
 internal fun home(c: Context) = PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),flags)
 internal fun openGoal(c: Context, goal: JSONObject): PendingIntent {
     val uri = Uri.parse(goal.getString("url"))
@@ -242,7 +250,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         arm(next,precise)
         return
     }
-    val alarmChannel=alarmChannel(c,o)
+    var alarmId=alarmChannel(c,o)
     val names = left.joinToString { it.getString("name") }
     val done = goals.size-left.size
     fun notice(channel:String) = NotificationCompat.Builder(c,channel)
@@ -251,28 +259,32 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         .setContentIntent(home(c)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setTimeoutAfter((end-now).coerceAtLeast(1))
     val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
-    val floating = now>=times[1] && o.getBoolean("float") && !(now>=times[2] && o.getBoolean("alarm"))
-    if (!floating) {
+    val ring = prefs.getLong("ring",0)
+    val alarmStage = now>=times[2] && o.getBoolean("alarm")
+    val ringing = Policy.shouldRing(now,times[2],end,ring,!active,left.size)
+    val floating = now>=times[1] && o.getBoolean("float")
+    if (!floating || (alarmStage && !active)) {
         Pill.hide(); nm.cancel(94)
+    } else if (alarmStage) {
+        nm.cancel(94)
+        if (ringing && Pill.show(c,o,goals,left,true)) alarmId=alarmChannel(c,o,true)
     } else if (prefs.getLong("shown",0)!=slot && prefs.getLong("hidden",0)<=now) {
         prefs.edit().putLong("shown",slot).apply()
-        if(Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT>=26 && !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            Pill.show(c,o,goals,left)
-        } else {
+        if(!Pill.show(c,o,goals,left)) {
             nm.notify(94,notice("evening").setOngoing(false).setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setTimeoutAfter(minOf(Policy.interval,end-now))
                 .addAction(0,"Dismiss",action(c,"dismiss")).build())
         }
     }
+    if(floating && !alarmStage && prefs.getLong("hidden",0)>now) next=minOf(next,prefs.getLong("hidden",0))
     if (Policy.showProgress(now,times[0],o.getBoolean("notify"),floating,allowed)) {
         nm.notify(91,notice("progress").setOngoing(true).setOnlyAlertOnce(true).setProgress(goals.size,done,false)
             .addAction(0,"Dashboard",home(c)).addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh")).build())
     } else nm.cancel(91)
-    val ring = prefs.getLong("ring",0)
-    if (active && now>=times[2]) {
-        if (Policy.shouldRing(now,times[2],end,ring,!active,left.size)) {
-            val alarm = notice(alarmChannel).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setTimeoutAfter(minOf(60000L,end-now))
+    if (active && alarmStage) {
+        if (ringing) {
+            val alarm = notice(alarmId).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setTimeoutAfter(minOf(20000L,end-now))
                 .setContentIntent(openGoal(c,left.first())).addAction(0,"Stop tonight",action(c,"stop"))
             o.getString("snooze").split(",").take(2).forEach { alarm.addAction(0,"$it min",action(c,"snooze:$it")) }
             nm.notify(92,alarm.build())
@@ -285,7 +297,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     arm(next,precise)
 }
 
-private fun alarmChannel(c: Context, o: JSONObject): String {
+private fun alarmChannel(c: Context, o: JSONObject, cardVisible: Boolean = false): String {
     val nm=c.getSystemService(NotificationManager::class.java)
     val channel=if(o.getBoolean("vibrate")) "alarm-vibration" else "alarm"
     if(Build.VERSION.SDK_INT>=26) {
@@ -298,6 +310,18 @@ private fun alarmChannel(c: Context, o: JSONObject): String {
             enableVibration(o.getBoolean("vibrate"))
             setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         })
+        // The card already supplies the visual alert. A heads-up notification would obscure it.
+        val base=nm.getNotificationChannel(channel)
+        if(cardVisible && base!=null && base.importance>NotificationManager.IMPORTANCE_DEFAULT && base.sound!=null) {
+            val cardId="$channel-card"
+            nm.createNotificationChannel(NotificationChannel(cardId,
+                "Expanded reminder" + if(o.getBoolean("vibrate")) " + vibration" else "",
+                NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    enableVibration(base.shouldVibrate())
+                    setSound(base.sound,base.audioAttributes)
+                })
+            return cardId
+        }
     }
     return channel
 }
@@ -333,8 +357,8 @@ private fun deliverTest(c: Context) {
     }.isSuccess
     val sample = listOf(JSONObject().put("done",false).put("name","Reminder test").put("url","remainder://today"))
     settings.put("testLabel","Test $round/2")
-    if(Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT>=26) Pill.show(c,settings,sample,sample)
-    val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings))
+    val shown=Pill.show(c,settings,sample,sample,true)
+    val alarm=NotificationCompat.Builder(c,alarmChannel(c,settings,shown))
         .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
         .setContentTitle("Reminder test $round of 2").setSmallIcon(R.drawable.ic_reminder)
         .setContentText(if(again) "Next test in 5 minutes" else "Test finished")

@@ -226,10 +226,10 @@ export default function Settings() {
         />
         <Button label="Save schedule" active on={apply} />
         <T color={c.dim}>
-          Dismiss the floating reminder for 5 minutes with ×. Without overlay
-          access you’ll get a notification instead. Android can show a floating
-          pill over other apps with special access. Exact alarms improve timing.
-          Sound and vibration follow the system channel.
+          The camera pill expands automatically. Tap − to collapse it, 5m to
+          snooze or × to dismiss. During alarm hours, ■ silences the current
+          alert. Locked screens use notifications. Sound and vibration follow
+          the system channel.
         </T>
         <Row>
           <Button
@@ -239,7 +239,7 @@ export default function Settings() {
           <Button label="Permissions" on={() => Linking.openSettings()} />
           {Platform.OS === "android" && (
             <>
-              <Button label="Preview pill" on={() => native.preview(false)} />
+              <Button label="Preview card" on={() => native.preview(false)} />
               <Button
                 label="Test alarm"
                 on={async () => {
@@ -305,7 +305,7 @@ export default function Settings() {
         <Section
           title="Floating reminder"
           icon={PanelsTopLeft}
-          subtitle="Overlay permissions and position"
+          subtitle="Camera pill and expanded controls"
         >
           <Row>
             {["Auto", "Left", "Center", "Right"].map((x) => (
