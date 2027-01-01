@@ -31,7 +31,7 @@ export const controls = {
   panelW: ["Panel", "Width", 1058, 240, 4000],
   panelH: ["Panel", "Height", 266, 90, 1800],
   panelX: ["Panel", "Left edge", 11, 0, 4000],
-  panelTop: ["Panel", "Top margin (below status bar minimum)", 17, 0, 4000],
+  panelTop: ["Panel", "Top margin", 17, 0, 4000],
   panelRadius: ["Panel", "Corner radius", 62, 0, 360],
   panelOpacity: ["Panel", "Opacity", 100, 25, 100, "%"],
   panelColor: ["Panel", "Background", "#000000"],

@@ -178,6 +178,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         timer.setOnLongClickListener{
             if(style.optBoolean("holdDismiss",true)){DockStateManager.dismiss(context);true}else false
         }
+        icons.setOnClickListener { expand(false) }
         panel.addView(timer)
         panel.addView(scroll)
         panel.addView(bar)
@@ -266,7 +267,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         wide=style.optInt("panelW",defaultW).coerceIn(1,screen.width)
         panelX=style.optInt("panelX",Policy.offset(screen.width,wide,if(style.has("panelW"))0 else edgeInset,center(pos)))
             .coerceIn(0,screen.width-wide)
-        panelY=Policy.panelTop(style.optInt("panelTop",defaultTop),screen.status)
+        panelY=style.optInt("panelTop",defaultTop)
         radius=style.optInt("panelRadius",ref.radius)
         val hasIcons=scroll.visibility==VISIBLE
         val hasTimer=timer.visibility==VISIBLE
@@ -312,7 +313,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         params.height=short+((tall-short)*f).roundToInt()
         val p=f.coerceIn(0f,1f)
         params.x=(pillX+(panelX-pillX)*f).roundToInt().coerceIn(0,maxOf(0,screen.width-params.width))
-        params.y=(topOffset+(panelY-topOffset)*p).roundToInt().coerceIn(0,maxOf(0,screen.height+screen.status-params.height))
+        params.y=Policy.dockTop((topOffset+(panelY-topOffset)*p).roundToInt(),screen.height+screen.status,params.height)
         shape.cornerRadius=pillRadius+(radius-pillRadius)*p
         shape.setColor(android.animation.ArgbEvaluator().evaluate(p,pillColor,panelColor) as Int)
         val opacity=style.optInt("pillOpacity",settings.optInt("opacity",95))/100f
@@ -354,7 +355,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     override fun dispatchTouchEvent(event:MotionEvent):Boolean {
         if(event.actionMasked==MotionEvent.ACTION_OUTSIDE){
-            if(expanded && !editor && style.optBoolean("outside",true))expand(false)
+            if(expanded && style.optBoolean("outside",true))expand(false)
             return true
         }
         return super.dispatchTouchEvent(event)

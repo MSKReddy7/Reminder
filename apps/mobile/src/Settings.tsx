@@ -426,13 +426,13 @@ export default function Settings() {
               {live && <Button active label="End preview" on={stopPreview} />}
             </Row>
             <T color={c.dim} size={13}>
-              Preview uses sample progress for five minutes. The panel stays
-              open while you adjust it. Your real goals are unchanged.
+              Preview uses sample progress for five minutes. Tap outside
+              to minimize the panel. Your real goals are unchanged.
             </T>
             <T bold>Above the status bar</T>
             <T color={c.dim} size={13}>
               Enable Remainder island in Accessibility to tap the pill above
-              other apps. The panel opens below the status bar. This optional
+              other apps. The panel can overlap the status bar. This optional
               service only draws the dock. It does not read your screen,
               monitor app events or perform gestures.
             </T>

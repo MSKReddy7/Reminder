@@ -1,9 +1,10 @@
 package app.theremainder.mobile
 
 fun main() {
-    check(Policy.panelTop(25,96)==96)
-    check(Policy.panelTop(125,96)==125)
-    check(Policy.panelTop(25,0)==25)
+    check(Policy.dockTop(25,2408,450)==25)
+    check(Policy.dockTop(0,2408,450)==0)
+    check(Policy.dockTop(2300,2408,450)==1958)
+    check(Policy.dockTop(25,400,450)==0)
     check(Policy.offset(400,160,8,0) == 8)
     check(Policy.offset(400,160,8,200) == 120)
     check(Policy.offset(400,160,8,400) == 232)
