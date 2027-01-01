@@ -1,3 +1,4 @@
+import { savedHeatmap } from "../packages/platform-adapters/calendar";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,77 +14,126 @@ const response =
   (value: unknown): typeof fetch =>
   async () =>
     new Response(JSON.stringify(value), { status: 200 });
-test("Website-only accounts never request repositories or count mirror data", async () => {
-  const accounts = autoAccounts(
-    ["leetcode", "codechef", "hackerrank", "tuf"].map((platform) => ({
+const account = (platform: string) =>
+  autoAccounts([
+    {
       platform,
       handle: "alice",
       name: platform,
       enabled: true,
       id: platform,
       url: "https://leetcode.com",
-      rule: platform === "leetcode" ? "LeetHub" : "manual",
+      rule: platform === "leetcode" ? "LeetHub" : "Profile only",
       repository: "alice/example",
       target: 1,
       created: now,
-    })),
-  );
-  let calls = 0;
-  for (const a of accounts) {
-    assert.equal(a.repository, undefined);
-    assert.equal(canSync(a), false);
-    await assert.rejects(
-      readAccount(a, zone, undefined, async () => {
-        calls++;
-        throw Error("unexpected");
-      }),
-      /direct activity/,
-    );
-  }
-  assert.equal(calls, 0);
-  assert.equal(profileLink(accounts[0]), "https://leetcode.com/u/alice/");
-});
-test("GFG verifies identity and detects only same-day increases from its own profile", async () => {
-  const [a] = autoAccounts([
-    {
-      platform: "gfg",
-      handle: "alice",
-      name: "GFG",
-      enabled: true,
-      id: "1",
-      url: "https://www.geeksforgeeks.org",
-      rule: "manual",
-      target: 1,
-      created: now,
     },
-  ]);
-  const mock =
-    (count: number, user = "alice"): typeof fetch =>
-    async (url) => {
-      assert.equal(url, "https://www.geeksforgeeks.org/profile/alice");
-      return new Response(
-        JSON.stringify(
-          JSON.stringify({
-            username: user,
-            articleCount: { total_problems_solved: count },
-          }),
-        ),
-      );
-    };
-  const first = await readAccount(a, zone, undefined, mock(45), now);
-  assert.equal(first.events.length, 0);
-  const b = { ...a, ...first.info };
-  const second = await readAccount(b, zone, undefined, mock(46), now + 500);
-  assert.equal(progress(b, second.events, now + 500, zone).done, true);
+  ])[0];
+test("LeetCode calendar uses the account, UTC year and aggregate counts without crediting old commits", async () => {
+  const a = account("leetcode");
+  assert.equal(a.repository, undefined);
+  assert.equal(profileLink(a), "https://leetcode.com/u/alice/");
+  const result = await readAccount(
+    a,
+    zone,
+    undefined,
+    async (url, options) => {
+      assert.equal(url, "https://leetcode.com/graphql/");
+      assert.deepEqual(JSON.parse(String(options?.body)).variables, {
+        username: "alice",
+        year: 2026,
+      });
+      return response({
+        data: {
+          matchedUser: {
+            userCalendar: {
+              submissionCalendar: JSON.stringify({
+                [Date.UTC(2026, 0, 1) / 1000]: 3,
+              }),
+              streak: 1,
+              totalActiveDays: 1,
+            },
+          },
+        },
+      })(url);
+    },
+    now,
+  );
+  assert.equal(result.events[0].accepted, false);
   assert.equal(
-    (await readAccount(b, zone, undefined, mock(47), now + 60000)).events
-      .length,
-    0,
+    progress(
+      a,
+      [
+        ...result.events,
+        ...result.events,
+        { ...result.events[0], type: "LeetHub" },
+      ],
+      now,
+      zone,
+    ).count,
+    3,
   );
+  assert.equal(progress(a, result.events, now + 60000, zone).count, 0);
   await assert.rejects(
-    readAccount(b, zone, undefined, mock(47, "bob"), now),
-    /unavailable/,
+    readAccount(a, zone, undefined, response({ errors: [{}] }), now),
   );
+});
+test("GFG accepts a successful empty month and validates date and count", async () => {
+  const a = account("gfg");
+  const read = (result: unknown) =>
+    readAccount(
+      a,
+      zone,
+      undefined,
+      response({ status: "success", count: 1, result }),
+      now,
+    );
+  const r = await read({ "2026-01-01": 2 });
+  assert.equal(progress(a, r.events, now, zone).count, 2);
+  await assert.rejects(read({ "2026-02-31": 1 }));
+  await assert.rejects(read({ "2026-01-01": -1 }));
+  assert.deepEqual(
+    (
+      await readAccount(
+        a,
+        zone,
+        undefined,
+        response({ status: "success", count: 0, result: {} }),
+        now,
+      )
+    ).events,
+    [],
+  );
+});
+test("HackerRank supports date strings and epoch seconds and rejects invalid responses", async () => {
+  const a = account("hackerrank");
+  for (const data of [
+    { model: { "2026-01-01": 2 } },
+    { [Date.UTC(2026, 0, 1) / 1000]: 2 },
+  ]) {
+    const result = await readAccount(a, zone, undefined, response(data), now);
+    assert.equal(progress(a, result.events, now, zone).count, 2);
+  }
+  await assert.rejects(
+    readAccount(a, zone, undefined, response({ message: "offline" }), now),
+  );
+});
+test("Saved heatmaps stay local and require the right account", async () => {
+  for (const [id, html] of [
+    [
+      "codechef",
+      'alice userDailySubmissionsStats = [{"date":"2026-1-1","value":2}];',
+    ],
+    ["tuf", 'alice aria-label="01-01-2026: 2 submissions"'],
+  ]) {
+    const a = account(id);
+    assert.equal(canSync(a), false);
+    assert.throws(() =>
+      savedHeatmap(a, html.replace("alice", "bob"), zone, now),
+    );
+    const rows = savedHeatmap(a, html, zone, now);
+    assert.equal(progress(a, rows, now, zone).count, 2);
+  }
 });
 test("Monkeytype public count is a baseline, only same-day increases count without an ApeKey", async () => {
   const a: Account = {

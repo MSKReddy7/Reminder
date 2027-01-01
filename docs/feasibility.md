@@ -4,13 +4,13 @@ A manual entry is a user assertion. Public visibility alone does not establish p
 
 | Platform | Decision | Evidence and limits |
 |---|---|---|
-| LeetCode | Profile only | [Terms](https://leetcode.com/terms/) prohibit scraping. No authorized public submission feed confirmed. |
-| CodeChef | Profile only | [Terms](https://www.codechef.com/terms) prohibit scraping. No authorized submission feed confirmed. |
+| LeetCode | Submission calendar | User-supplied matchedUser GraphQL request. UTC day totals include attempts. No guaranteed third-party API contract. [Terms](https://leetcode.com/terms/) restrict crawling. |
+| CodeChef | Local saved HTML heatmap | [Terms](https://www.codechef.com/terms) prohibit scraping. No authorized submission feed confirmed. |
 | Codeforces | Automatic | [user.status](https://codeforces.com/apiHelp/methods) public handle, creationTimeSeconds, id, OK verdict. Throttle shared IP. |
-| GeeksforGeeks | Limited automatic | Public profile solved count, same-day increases only. If the identity or total cannot be verified, sync reports an error. |
-| TakeUForward | Profile only | [Automated access restrictions](https://takeuforward.org/terms-and-conditions) |
+| GeeksforGeeks | Submission calendar | User-supplied monthly practice API request. Only the requested month is loaded. |
+| TakeUForward | Local saved HTML heatmap | [Automated access restrictions](https://takeuforward.org/terms-and-conditions) |
 | Monkeytype | Conditional | [Results API](https://api.monkeytype.com/docs) supports a public profile counter. Full result access requires owner's ApeKey, key-wide limits. Never take account passwords. |
-| HackerRank | Profile only | [Profile and REST crawl restrictions](https://www.hackerrank.com/robots.txt). The Work API covers hiring. |
+| HackerRank | Submission calendar | User-supplied submission_histories JSON request for the configured handle only. Availability may change. |
 | HackerEarth | Manual | Assessment credentials do not grant general practice access |
 | AtCoder | Manual | No first-party cross-contest feed confirmed. Third party mirror needs separate review |
 | Codewars | Limited automatic | [Completed challenges](https://dev.codewars.com/) timestamps for kata completions only, repeat solutions unobservable |

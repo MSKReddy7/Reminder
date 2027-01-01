@@ -37,8 +37,10 @@ const account = goal
     (a) =>
       Object.hasOwn(catalog, a.platform) &&
       (rules(a.platform).includes(a.rule) ||
-        (rules(a.platform)[0] === "Profile only" &&
-          (a.rule === "manual" ||
+        (["Daily submissions", "Saved heatmap"].includes(
+          rules(a.platform)[0],
+        ) &&
+          (["Profile only", "manual", "Solved count"].includes(a.rule) ||
             (a.platform === "leetcode" && a.rule === "LeetHub")))) &&
       (a.platform === "custom" || adapter(a.platform).url === a.url),
   );
@@ -51,7 +53,9 @@ const event = z.object({
   at: timestamp,
   accepted: z.boolean(),
   type: str,
-  source: z.enum(["api", "manual"]),
+  source: z.enum(["api", "manual", "file"]),
+  day: day.optional(),
+  units: z.int().nonnegative().optional(),
   confidence: z.enum(["direct", "reported", "indirect"]),
   wpm: z.number().optional(),
   accuracy: z.number().optional(),

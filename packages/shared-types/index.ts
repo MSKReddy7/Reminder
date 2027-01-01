@@ -7,7 +7,9 @@ export type Evidence = {
   at: number;
   accepted: boolean;
   type: string;
-  source: "api" | "manual";
+  source: "api" | "manual" | "file";
+  units?: number;
+  day?: string;
   confidence: "direct" | "reported" | "indirect";
   wpm?: number;
   accuracy?: number;
@@ -23,6 +25,7 @@ export type Goal = {
   seconds?: number;
 };
 export type Account = Goal & {
+  calendarStats?: { year: number; streak: number; active: number };
   repository?: string;
   profileStats?: { tests: number; day: string; baseline: number };
   publicOnly?: boolean;

@@ -1,3 +1,29 @@
+import { getDocumentAsync } from "expo-document-picker";
+import { File } from "expo-file-system";
+import { importHeatmap } from "./store";
+import type { Account } from "../../../packages/shared-types";
+async function loadHeatmap(a: Account) {
+  try {
+    const chosen = await getDocumentAsync({
+      type: ["text/html", "text/plain"],
+      copyToCacheDirectory: true,
+    });
+    if (chosen.canceled) return;
+    const f = new File(chosen.assets[0].uri);
+    try {
+      if (f.size > 10000000) throw Error("Choose an HTML file under 10 MB");
+      const count = importHeatmap(a, await f.text());
+      Alert.alert(a.name, count + " submissions today in the saved heatmap");
+    } finally {
+      if (f.exists) f.delete();
+    }
+  } catch (e) {
+    Alert.alert(
+      "Could not import",
+      e instanceof Error ? e.message : "Check the saved HTML file",
+    );
+  }
+}
 import { localRefresh } from "./background";
 import React, { useEffect, useState, useMemo } from "react";
 import {
@@ -102,7 +128,7 @@ function useDaily() {
     .filter((a) => a.enabled)
     .map((a) => ({
       ...a,
-      ...progress(a, profileOnly(a) ? [] : m.events, now, o.zone),
+      ...progress(a, m.events, now, o.zone),
     }));
   const pending = goals.filter((a) => !a.done && !profileOnly(a)),
     done = goals.filter((a) => a.done).length;
@@ -157,7 +183,7 @@ function Monitor() {
             account.enabled &&
             canSync(account) &&
             Date.now() - (account.checked ?? 0) >
-              (account.platform === "gfg" ? 900000 : 65000)
+              (account.rule === "Daily submissions" ? 900000 : 65000)
           )
             void model.refresh(account.id);
         }
@@ -202,12 +228,18 @@ function Monitor() {
       if (
         canSync(a) &&
         now - (a.checked ?? 0) >=
-          Math.max(plan.poll * 60000, a.platform === "gfg" ? 900000 : 65000)
+          Math.max(
+            plan.poll * 60000,
+            a.rule === "Daily submissions" ? 900000 : 65000,
+          )
       ) {
         const last = query.getQueryState(["recent", a.id])?.errorUpdatedAt ?? 0;
         if (
           now - last >=
-          Math.max(a.platform === "gfg" ? 900000 : 120000, plan.poll * 60000)
+          Math.max(
+            a.rule === "Daily submissions" ? 900000 : 120000,
+            plan.poll * 60000,
+          )
         )
           void m.refresh(a.id);
       }
@@ -553,8 +585,7 @@ function Today({ navigation }: any) {
           >
             {filter === "All" && tracked < goals.length && (
               <T size={13} color={c.dim} style={{ paddingTop: 14 }}>
-                {goals.length - tracked} profile only · no direct sync or
-                reminders
+                {goals.length - tracked} saved heatmaps · no background checks
               </T>
             )}
             {show.length === 0 && (
@@ -573,7 +604,10 @@ function Today({ navigation }: any) {
                   e.platform === a.platform &&
                   e.at <= now,
               );
-              const last = recent[0],
+              const last = recent.find(
+                  (e) =>
+                    a.rule !== "Daily submissions" || e.type === "calendar",
+                ),
                 profile = profileLink(a),
                 expanded = open === a.id;
               const source = a.manual
@@ -590,7 +624,7 @@ function Today({ navigation }: any) {
                   (a.done
                     ? "Completed"
                     : profileOnly(a)
-                      ? "Profile only"
+                      ? "Import heatmap"
                       : source));
               return (
                 <Reveal
@@ -653,7 +687,7 @@ function Today({ navigation }: any) {
                               {a.handle} · {subtitle}
                             </T>
                           </View>
-                          {profileOnly(a) ? null : a.done ? (
+                          {profileOnly(a) && !a.done ? null : a.done ? (
                             <CircleCheck size={21} color={c.green} />
                           ) : (
                             <T bold size={14}>
@@ -707,17 +741,25 @@ function Today({ navigation }: any) {
                         {a.done
                           ? "Completed"
                           : profileOnly(a)
-                            ? "Unavailable"
+                            ? "Saved page"
                             : a.error
                               ? "Unknown"
                               : "Pending"}{" "}
                         · {a.manual ? "Manual entry" : a.rule}
                       </T>
                       {profileOnly(a) ? (
-                        <T color={c.dim}>
-                          No supported direct activity feed. This profile is
-                          excluded from progress and reminders.
-                        </T>
+                        <>
+                          <T color={c.dim}>
+                            Open your profile and save its HTML with the
+                            heatmap. Import it here to count submissions
+                            locally. This site does not support background
+                            checks.
+                          </T>
+                          <Button
+                            label="Import saved HTML"
+                            on={() => loadHeatmap(a)}
+                          />
+                        </>
                       ) : a.rule === "manual" ? (
                         <T size={13} color={c.dim}>
                           Open your profile to check activity, then log each
@@ -725,10 +767,33 @@ function Today({ navigation }: any) {
                         </T>
                       ) : (
                         <>
-                          {a.platform === "gfg" && a.profileStats && (
+                          {a.rule === "Daily submissions" && (
                             <T size={13} color={c.dim}>
-                              {a.profileStats.tests} solved overall · Tracking
-                              new solves since today’s first check.
+                              Submission calendar · All attempts count
+                              {a.platform === "leetcode" ? " · UTC dates" : ""}
+                            </T>
+                          )}
+                          {a.calendarStats && (
+                            <T size={13} color={c.dim}>
+                              Streak {a.calendarStats.streak} days ·{" "}
+                              {a.calendarStats.active} active days in{" "}
+                              {a.calendarStats.year}
+                            </T>
+                          )}
+                          {a.platform === "github" && (
+                            <T size={13} color={c.dim}>
+                              Repositories today ·{" "}
+                              {[
+                                ...new Set(
+                                  recent
+                                    .filter(
+                                      (e) =>
+                                        e.type === "PushEvent" &&
+                                        clock(e.at, o.zone).day === day,
+                                    )
+                                    .map((e) => e.title),
+                                ),
+                              ].join(", ") || "None"}
                             </T>
                           )}
                           {a.platform === "monkeytype" &&
@@ -744,7 +809,7 @@ function Today({ navigation }: any) {
 
                           {last && (
                             <T size={14} bold>
-                              {last.title} · {stamp(last.at)}
+                              {last.title} · {last.day ?? stamp(last.at)}
                             </T>
                           )}
                           <T size={13} color={c.dim}>
@@ -787,9 +852,7 @@ function Today({ navigation }: any) {
                                   .map((e) => {
                                     const t = clock(e.at, o.zone);
                                     return (
-                                      t.day +
-                                      " " +
-                                      t.time +
+                                      (e.day ?? t.day + " " + t.time) +
                                       "  ·  " +
                                       e.title +
                                       " (" +
@@ -913,7 +976,8 @@ function History() {
               style={{ gap: 3 }}
             >
               <T size={12} color={c.dim}>
-                {date.day} · {date.time} · {catalog[e.platform][0]}
+                {e.day ?? date.day + " · " + date.time} ·{" "}
+                {catalog[e.platform][0]}
               </T>
               <T>
                 {e.title} ·{" "}

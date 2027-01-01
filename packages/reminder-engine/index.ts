@@ -51,6 +51,23 @@ export function progress(
   zone: string,
 ) {
   const day = clock(now, zone).day;
+  if (goal.rule === "Daily submissions" || goal.rule === "Saved heatmap") {
+    const item = events.find(
+      (e) =>
+        e.platform === goal.platform &&
+        e.handle === goal.handle &&
+        e.type === "calendar" &&
+        e.day === day &&
+        e.source === (goal.rule === "Saved heatmap" ? "file" : "api"),
+    );
+    const count = item?.units ?? 0;
+    return {
+      count,
+      done: count >= goal.target,
+      manual: false,
+      last: item?.at ?? 0,
+    };
+  }
   const today = [
     ...new Map(
       events

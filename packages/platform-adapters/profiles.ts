@@ -1,3 +1,4 @@
+import { calendar, calendarRule, fileRule } from "./calendar";
 import type { Account, Evidence } from "../shared-types";
 import { adapter, rules } from "./index";
 import { clock } from "../reminder-engine";
@@ -20,14 +21,14 @@ export function profileLink(a: Pick<Account, "platform" | "handle" | "url">) {
     : a.url + paths[a.platform];
 }
 
-async function read(url: string, request: typeof fetch, html = false) {
+async function read(url: string, request: typeof fetch) {
   const controller = new AbortController(),
     timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await request(url, {
       headers: {
         "User-Agent": "The-Remainder",
-        Accept: html ? "text/html" : "application/json",
+        Accept: "application/json",
       },
       signal: controller.signal,
       redirect: "error",
@@ -35,9 +36,9 @@ async function read(url: string, request: typeof fetch, html = false) {
       throw Error("Offline or unreachable");
     });
     if (res.status === 429 || res.status === 403) throw Error("Rate limited");
-    if (res.status === 404) throw Error("Profile or repository not found");
+    if (res.status === 404) throw Error("Profile not found");
     if (!res.ok) throw Error("API unavailable");
-    return html ? await res.text() : await res.json();
+    return await res.json();
   } finally {
     clearTimeout(timeout);
   }
@@ -45,47 +46,19 @@ async function read(url: string, request: typeof fetch, html = false) {
 export function autoAccounts(accounts: Account[]) {
   return accounts.map((a) => {
     const rule = rules(a.platform)[0];
-    if (
-      rule === "Profile only" ||
-      (rule === "Solved count" &&
-        a.handle &&
-        a.handle !== "Local" &&
-        a.rule === "manual")
-    ) {
-      const { repository, ...account } = a;
+    if ([calendarRule, fileRule].includes(rule) && a.rule !== rule) {
+      const { repository, profileStats, publicOnly, ...account } = a;
       return { ...account, rule, checked: undefined, error: undefined };
     }
     return a;
   });
 }
 export function profileOnly(a: Pick<Account, "platform">) {
-  return rules(a.platform)[0] === "Profile only";
+  return rules(a.platform)[0] === fileRule;
 }
 export function canSync(a: Account) {
   return !profileOnly(a) && a.rule !== "manual";
 }
-async function gfgTotal(handle: string, request: typeof fetch) {
-  if (!/^[a-z0-9_.-]{1,64}$/i.test(handle) || /^\.+$/.test(handle))
-    throw Error("Invalid username");
-  const html = await read(
-    "https://www.geeksforgeeks.org/profile/" + encodeURIComponent(handle),
-    request,
-    true,
-  );
-  const text = html.replace(/\\"/g, '"');
-  const match =
-    /"username":"([^"]+)".{0,200}?"articleCount":\{[^{}]{0,6000}?"total_problems_solved":(\d+)[,}]/.exec(
-      text,
-    );
-  if (
-    !match ||
-    match[1].toLowerCase() !== handle.toLowerCase() ||
-    !Number.isSafeInteger(+match[2])
-  )
-    throw Error("Solved count unavailable");
-  return +match[2];
-}
-
 export async function readAccount(
   a: Account,
   zone: string,
@@ -94,27 +67,24 @@ export async function readAccount(
   now = Date.now(),
 ): Promise<{ events: Evidence[]; info: Partial<Account> }> {
   if (profileOnly(a)) throw Error("No direct activity feed");
-  const gfg = a.platform === "gfg" && a.rule === "Solved count";
-  if (gfg || (a.platform === "monkeytype" && !key)) {
-    let tests: number;
-    if (gfg) tests = await gfgTotal(a.handle, request);
-    else {
-      if (!adapter("monkeytype").validate(a.handle))
-        throw Error("Invalid username");
-      const { data } = await read(
-        "https://api.monkeytype.com/users/" +
-          encodeURIComponent(a.handle) +
-          "/profile",
-        request,
-      );
-      tests = data?.typingStats?.completedTests;
-      if (
-        !Number.isSafeInteger(tests) ||
-        tests < 0 ||
-        data.name?.toLowerCase() !== a.handle.toLowerCase()
-      )
-        throw Error("API unavailable");
-    }
+  if (rules(a.platform)[0] === calendarRule)
+    return calendar(a, zone, request, now);
+  if (a.platform === "monkeytype" && !key) {
+    if (!adapter("monkeytype").validate(a.handle))
+      throw Error("Invalid username");
+    const { data } = await read(
+      "https://api.monkeytype.com/users/" +
+        encodeURIComponent(a.handle) +
+        "/profile",
+      request,
+    );
+    const tests = data?.typingStats?.completedTests;
+    if (
+      !Number.isSafeInteger(tests) ||
+      tests < 0 ||
+      data.name?.toLowerCase() !== a.handle.toLowerCase()
+    )
+      throw Error("API unavailable");
     const day = clock(now, zone).day;
     const baseline =
       a.profileStats?.day === day
@@ -129,9 +99,7 @@ export async function readAccount(
           handle: a.handle,
           id,
           problem: id,
-          title: gfg
-            ? "New problem detected from solved count"
-            : "Test detected from public count",
+          title: "Test detected from public count",
           at: now,
           accepted: true,
           type: "counter",

@@ -63,10 +63,10 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
       {
         ...a,
         id: "3",
-        platform: "leetcode",
-        rule: "Profile only",
-        name: "LeetCode",
-        url: adapter("leetcode").url,
+        platform: "tuf",
+        rule: "Saved heatmap",
+        name: "TakeUForward",
+        url: adapter("tuf").url,
       },
       {
         ...a,

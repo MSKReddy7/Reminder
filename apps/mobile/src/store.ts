@@ -1,3 +1,4 @@
+import { savedHeatmap } from "../../../packages/platform-adapters/calendar";
 import { create } from "zustand";
 import { createMMKV } from "react-native-mmkv";
 import * as SQLite from "expo-sqlite";
@@ -148,10 +149,22 @@ export const useModel = create<Model>((set, get) => ({
         queryKey: ["recent", id],
         queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
         retry: false,
-        staleTime: a.platform === "gfg" ? 300000 : 65000,
+        staleTime: a.rule === "Daily submissions" ? 300000 : 65000,
       });
       if (!get().accounts.includes(a)) return;
       db.withTransactionSync(() => {
+        if (a.rule === "Daily submissions") {
+          const date = clock(Date.now(), get().options.zone).day;
+          if (
+            a.platform !== "leetcode" ||
+            date === clock(Date.now(), "UTC").day
+          )
+            db.runSync(
+              "DELETE FROM evidence WHERE account=? AND id=?",
+              id,
+              "calendar." + date,
+            );
+        }
         if (a.platform === "monkeytype" && key)
           db.runSync(
             "DELETE FROM evidence WHERE account=? AND id LIKE 'profile.%'",
@@ -168,7 +181,7 @@ export const useModel = create<Model>((set, get) => ({
                 e.at,
                 JSON.stringify(e),
               );
-            else put(id, e);
+            else if (e.units !== 0) put(id, e);
           });
       });
       patch = { ...info, checked: Date.now(), error: undefined };
@@ -176,9 +189,6 @@ export const useModel = create<Model>((set, get) => ({
     } catch (e) {
       patch = {
         error: e instanceof Error ? e.message : "API unavailable",
-        ...(e instanceof Error && e.message === "Connect a public repo"
-          ? { checked: undefined }
-          : {}),
       };
     } finally {
       set({ busy: get().busy.filter((x) => x !== id) });
@@ -299,6 +309,26 @@ function reconcileHistory() {
     }
   });
   useModel.setState({ events, archive });
+}
+export function importHeatmap(a: Account, html: string) {
+  const model = useModel.getState();
+  if (
+    !model.accounts.some(
+      (x) =>
+        x.id === a.id && x.platform === a.platform && x.handle === a.handle,
+    )
+  )
+    throw Error("Profile changed");
+  const rows = savedHeatmap(a, html, model.options.zone);
+  db.withTransactionSync(() =>
+    rows.forEach((e) => {
+      if (e.units === 0)
+        db.runSync("DELETE FROM evidence WHERE account=? AND id=?", a.id, e.id);
+      else put(a.id, e);
+    }),
+  );
+  reconcileHistory();
+  return progress(a, rows, Date.now(), model.options.zone).count;
 }
 export function backup() {
   const { accounts, options, since, archive } = useModel.getState();

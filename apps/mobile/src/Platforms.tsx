@@ -67,11 +67,8 @@ export default function Platforms({ navigation }: any) {
       if (test) {
         const saved =
           key.trim() || (await Secure.getItemAsync("key." + uid)) || undefined;
-        if (
-          (p === "gfg" && r === "Solved count") ||
-          (p === "monkeytype" && !saved)
-        ) {
-          const { info } = await readAccount(
+        if (r === "Daily submissions" || (p === "monkeytype" && !saved)) {
+          const { info, events } = await readAccount(
             {
               platform: p,
               handle: user,
@@ -87,8 +84,9 @@ export default function Platforms({ navigation }: any) {
           );
           return Alert.alert(
             "Public profile connected",
-            info.profileStats?.tests +
-              (p === "gfg" ? " problems solved" : " lifetime tests"),
+            r === "Daily submissions"
+              ? events.length + " active dates returned"
+              : info.profileStats?.tests + " lifetime tests",
           );
         }
         const items = await source.recent(user, saved);
@@ -146,10 +144,10 @@ export default function Platforms({ navigation }: any) {
           <T color={c.dim}>
             {r === "manual"
               ? "Manual verification only. Log each completed activity from Today."
-              : r === "Profile only"
-                ? "No supported direct activity feed. Your profile stays available without reminders or manual completion."
-                : r === "Solved count"
-                  ? "Counts new problems after the first profile check each day. Repeat solves do not change the total."
+              : r === "Saved heatmap"
+                ? "Import your saved profile HTML from Today to count its heatmap. No automatic website checks."
+                : r === "Daily submissions"
+                  ? "Uses the site’s submission calendar. All attempts count, regardless of verdict. LeetCode uses UTC dates."
                   : p === "github"
                     ? "Public events can arrive late. Any counts all public events."
                     : p === "codewars"
@@ -198,16 +196,16 @@ export default function Platforms({ navigation }: any) {
               <Button key={x} label={x} active={x === r} on={() => rule(x)} />
             ))}
           </Row>
-          {r !== "Profile only" && (
+          {r !== "Saved heatmap" && (
             <Field label="Daily target · 1–500" value={t} set={target} />
           )}
           <Row>
             <Button
-              label={r === "Profile only" ? "Save profile" : "Save goal"}
+              label={r === "Saved heatmap" ? "Save profile" : "Save goal"}
               active
               on={() => save()}
             />
-            {r !== "manual" && r !== "Profile only" && (
+            {r !== "manual" && r !== "Saved heatmap" && (
               <Button label="Test connection" on={() => save(true)} />
             )}
             <Button label="Cancel" on={() => choose("")} />
@@ -313,10 +311,10 @@ export default function Platforms({ navigation }: any) {
                 <View style={{ flex: 1, gap: 3 }}>
                   <T bold>{label}</T>
                   <T color={c.dim} size={13}>
-                    {rules(platform)[0] === "Profile only"
-                      ? "Profile only"
-                      : platform === "gfg"
-                        ? "Public solved count"
+                    {rules(platform)[0] === "Saved heatmap"
+                      ? "Saved heatmap"
+                      : rules(platform)[0] === "Daily submissions"
+                        ? "Submission calendar"
                         : platform === "monkeytype"
                           ? "Public profile or ApeKey"
                           : rules(platform)[0] === "manual"

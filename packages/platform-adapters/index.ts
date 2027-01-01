@@ -23,12 +23,12 @@ export const catalog: Record<string, [string, string, string]> = {
 export function rules(id: string) {
   switch (id) {
     case "gfg":
-      return ["Solved count", "manual"];
     case "leetcode":
-    case "codechef":
     case "hackerrank":
+      return ["Daily submissions"];
+    case "codechef":
     case "tuf":
-      return ["Profile only"];
+      return ["Saved heatmap"];
     case "codeforces":
       return ["accepted", "any", "unique"];
     case "github":
@@ -59,7 +59,7 @@ export function adapter(
   const auth =
     platform === "monkeytype"
       ? "ApeKey"
-      : ["manual", "Profile only"].includes(rules(platform)[0])
+      : ["manual", "Saved heatmap"].includes(rules(platform)[0])
         ? "manual"
         : "public";
   const minSeconds =
@@ -67,7 +67,8 @@ export function adapter(
   const validate = (h: string) =>
     auth === "manual" || (/^[a-zA-Z0-9_.-]{1,64}$/.test(h) && !/^\.+$/.test(h));
   async function load(handle: string, key?: string) {
-    if (platform === "gfg") throw Error("Use the solved count connection");
+    if (rules(platform)[0] === "Daily submissions")
+      throw Error("Use the calendar connection");
     if (auth === "manual") throw Error("Manual verification");
     if (!validate(handle)) throw Error("Invalid username");
     if (auth === "ApeKey" && !key) throw Error("Authentication required");
@@ -93,6 +94,20 @@ export function adapter(
     const controller = new AbortController(),
       timeout = setTimeout(() => controller.abort(), 15000);
     try {
+      if (platform === "monkeytype") {
+        const last = await request("https://api.monkeytype.com/results/last", {
+          signal: controller.signal,
+          redirect: "error",
+          headers: { Authorization: "ApeKey " + key },
+        });
+        if (!last.ok)
+          throw Error(
+            last.status === 429 ? "Rate limited" : "Check Monkeytype ApeKey",
+          );
+        const result = await last.json();
+        if (result.data?.name?.toLowerCase() !== handle.toLowerCase())
+          throw Error("Check Monkeytype username and ApeKey");
+      }
       const res = await request(url[platform], {
         signal: controller.signal,
         redirect: "error",
@@ -128,6 +143,31 @@ export function adapter(
             ? data
             : data.data;
       if (!Array.isArray(rows)) throw Error("API unavailable");
+      if (platform === "github") {
+        for (
+          let page = 2;
+          page <= 3 &&
+          rows.length === (page - 1) * 100 &&
+          Date.parse(rows[rows.length - 1].created_at) > Date.now() - 86400000;
+          page++
+        ) {
+          const more = await request(url.github + "&page=" + page, {
+            headers: {
+              Accept: "application/vnd.github+json",
+              "User-Agent": "The-Remainder",
+            },
+            redirect: "error",
+            signal: controller.signal,
+          });
+          if (!more.ok)
+            throw Error(
+              more.status === 429 ? "Rate limited" : "GitHub page unavailable",
+            );
+          const batch = await more.json();
+          if (!Array.isArray(batch)) throw Error("GitHub page unavailable");
+          rows.push(...batch);
+        }
+      }
       return rows.map((r): Evidence => {
         const id = r.id ?? r._id;
         const at =
@@ -138,6 +178,12 @@ export function adapter(
               : platform === "codeforces"
                 ? r.creationTimeSeconds * 1000
                 : r.timestamp;
+        if (
+          platform === "monkeytype" &&
+          r.name &&
+          r.name.toLowerCase() !== handle.toLowerCase()
+        )
+          throw Error("ApeKey belongs to another account");
         if (
           !id ||
           !Number.isFinite(at) ||
@@ -158,7 +204,28 @@ export function adapter(
               : platform === "monkeytype"
                 ? "test"
                 : "submission",
-          title: r.problem?.name ?? r.repo?.name ?? r.name ?? "Typing test",
+          title:
+            platform === "monkeytype"
+              ? [
+                  r.wpm + " WPM",
+                  r.acc + "% accuracy",
+                  r.testDuration + "s",
+                  r.mode,
+                  r.rawWpm != null ? "Raw " + r.rawWpm : "",
+                  r.consistency != null ? r.consistency + "% consistency" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : cf
+                ? [
+                    r.problem?.index,
+                    r.problem?.name,
+                    r.verdict,
+                    r.programmingLanguage,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : (r.problem?.name ?? r.repo?.name ?? r.name ?? "Typing test"),
           problem: cf
             ? [
                 r.problem.contestId ?? r.problem.problemsetName,

@@ -104,7 +104,7 @@ test("provider errors are not empty histories", async () => {
     adapter("monkeytype", mock({})).recent("x"),
     /Authentication/,
   );
-  await assert.rejects(adapter("leetcode", mock({})).recent("x"), /Manual/);
+  await assert.rejects(adapter("leetcode", mock({})).recent("x"), /calendar/);
   assert.equal(Object.keys(catalog).length, 18);
 });
 test("Codeforces normalization", async () => {
@@ -125,11 +125,14 @@ test("Codeforces normalization", async () => {
   assert.ok(progress(goal, rows, now, zone).done);
 });
 test("Monkeytype thresholds and public event selection", async () => {
-  const rows = await adapter(
-    "monkeytype",
-    mock({
-      data: [{ _id: "t", timestamp: now, wpm: 80, acc: 99, testDuration: 60 }],
-    }),
+  const rows = await adapter("monkeytype", async (url) =>
+    String(url).endsWith("/last")
+      ? mock({ data: { name: "tester" } })(url)
+      : mock({
+          data: [
+            { _id: "t", timestamp: now, wpm: 80, acc: 99, testDuration: 60 },
+          ],
+        })(url),
   ).recent("tester", "test");
   const typing = {
     ...goal,
@@ -171,4 +174,31 @@ test("quiet hours support wrapping midnight and a disabled interval", () => {
   assert.equal(quiet(1320, 1320, 420), true);
   assert.equal(quiet(600, 600, 600), false);
   assert.equal(quiet(800, 720, 900), true);
+});
+test("GitHub follows full recent pages only, up to three", async () => {
+  let calls = 0;
+  const api = adapter("github", async (url) => {
+    calls++;
+    if (calls > 1) assert.ok(String(url).endsWith("&page=" + calls));
+    return mock(
+      Array.from({ length: 100 }, (_, i) => ({
+        id: String(100 * calls + i),
+        type: "PushEvent",
+        created_at: new Date().toISOString(),
+        repo: { name: "owner/example" },
+      })),
+    )(url);
+  });
+  const events = await api.recent("owner");
+  assert.equal(calls, 3);
+  assert.equal(events.length, 300);
+});
+test("A wrong Monkeytype account cannot credit a typing goal", async () => {
+  await assert.rejects(
+    adapter("monkeytype", mock({ data: { name: "bob" } })).recent(
+      "alice",
+      "dummy",
+    ),
+    /username/,
+  );
 });
