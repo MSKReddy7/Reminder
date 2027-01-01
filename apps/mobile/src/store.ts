@@ -26,6 +26,9 @@ import {
   type Schedule,
 } from "../../../packages/shared-types";
 const kv = createMMKV();
+export function resetGitHubPoll(id: string) {
+  kv.remove("github-poll." + id);
+}
 const db = SQLite.openDatabaseSync("practice.db");
 db.execSync(
   "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS evidence(account TEXT,id TEXT,at INTEGER,body TEXT,PRIMARY KEY(account,id)); CREATE INDEX IF NOT EXISTS recent ON evidence(at); CREATE TABLE IF NOT EXISTS archive(day TEXT PRIMARY KEY,body TEXT)",

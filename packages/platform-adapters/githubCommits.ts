@@ -1,12 +1,6 @@
 import { clock, midnight } from "../reminder-engine";
 import type { Account, Evidence } from "../shared-types";
 
-type Repo = {
-  full_name: string;
-  pushed_at?: string;
-  default_branch?: string;
-  private?: boolean;
-};
 class RateLimit extends Error {}
 
 // Find the first instant of the local date, including 23- and 25-hour days.
@@ -22,7 +16,7 @@ function startOfDay(now: number, zone: string, day: string) {
 }
 
 export async function githubCommits(
-  account: Pick<Account, "handle" | "commitScan">,
+  account: Pick<Account, "handle" | "target">,
   zone: string,
   token: string | undefined,
   request: typeof fetch,
@@ -34,7 +28,7 @@ export async function githubCommits(
     throw Error("Invalid GitHub username");
   const day = clock(now, zone).day;
   const start = startOfDay(now, zone, day);
-  const end = midnight(now, zone) - 1;
+  const end = midnight(now, zone);
   const query = [
     "author=" + encodeURIComponent(handle),
     "since=" + encodeURIComponent(new Date(start).toISOString()),
@@ -50,15 +44,12 @@ export async function githubCommits(
         signal: controller.signal,
         headers: {
           Accept: "application/vnd.github+json",
-          "User-Agent": "Reminder",
+          "User-Agent": "Platform-Activity-Tracker",
+          "X-GitHub-Api-Version": "2022-11-28",
           ...(token ? { Authorization: "Bearer " + token } : {}),
         },
       });
-      if (
-        res.status === 409 &&
-        /repository is empty/i.test((await res.json()).message)
-      )
-        return [];
+      if (res.status === 409 || res.status === 404) return [];
       if (res.status === 401) throw Error("Check your GitHub token");
       if (
         res.status === 429 ||
@@ -76,89 +67,73 @@ export async function githubCommits(
     }
   }
 
-  const repos = new Map<string, Repo>();
-  for (let page = 1; page <= 10; page++) {
-    const rows = await pageOf(
-      `/users/${handle}/repos?type=owner&per_page=100&page=${page}&sort=updated`,
-    );
-    for (const repo of rows) {
-      if (repo.private) continue;
-      const [owner, name, extra] = String(repo.full_name).split("/");
-      if (
-        owner.toLowerCase() !== handle.toLowerCase() ||
-        !name ||
-        extra !== undefined ||
-        !/^[a-zA-Z0-9_.-]+$/.test(name) ||
-        /^\.+$/.test(name)
-      )
-        throw Error("Invalid repository");
-      repos.set(repo.full_name.toLowerCase(), repo);
-    }
-    if (rows.length < 100) break;
-  }
-
   const results = new Map<string, Evidence>();
-  const prior =
-    account.commitScan?.start === start ? account.commitScan.fingerprints : {};
-  const fingerprints: Record<string, string> = { ...prior };
-  let incomplete = false;
-  scan: for (const [key, repo] of repos) {
-    // SQLite already holds this day's evidence. Recheck new pushes and recent refs
-    // while GitHub indexes them, without scanning every inactive repo each minute.
-    const pushed = Date.parse(repo.pushed_at ?? "");
-    const stamp = repo.pushed_at + ":" + repo.default_branch;
-    const stable = Number.isFinite(pushed) && pushed < now - 300000;
-    if (stable && prior[key] === stamp) continue;
-    for (let page = 1; page <= 10; page++) {
-      let rows;
-      try {
-        rows = await pageOf(
-          `/repos/${repo.full_name}/commits?${query}&page=${page}`,
-        );
-      } catch (error) {
-        if (!checkpoint || !(error instanceof RateLimit)) throw error;
-        incomplete = true;
-        break scan;
-      }
-      for (const row of rows) {
-        const at = Date.parse(row.commit?.author?.date);
-        if (!Number.isFinite(at) || at < start || at > end || at > now)
-          continue;
+  let checked = 0,
+    total = 0,
+    incomplete = false;
+  const listing = token
+    ? "/user/repos?affiliation=owner,collaborator,organization_member&visibility=all"
+    : `/users/${handle}/repos?type=owner`;
+  try {
+    scan: for (let page = 1; page <= 100; page++) {
+      const repos = await pageOf(
+        `${listing}&sort=pushed&direction=desc&per_page=100&page=${page}`,
+      );
+      total += repos.length;
+      for (const repo of repos) {
+        checked++;
+        const pushed = Date.parse(repo.pushed_at ?? "");
+        if (!Number.isFinite(pushed) || pushed < start) continue;
+        const name = String(repo.full_name);
+        if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(name) || /\/\.+$/.test(name))
+          throw Error("Invalid repository");
         if (
-          row.author?.login &&
-          row.author.login.toLowerCase() !== handle.toLowerCase()
+          !token &&
+          (repo.private ||
+            !name.toLowerCase().startsWith(handle.toLowerCase() + "/"))
         )
           continue;
-        if (!/^[a-f0-9]{40}$/i.test(row.sha)) throw Error("Invalid commit ID");
-        if (results.has(row.sha)) continue;
-        results.set(row.sha, {
-          id: "commit." + row.sha,
-          platform: "github",
-          handle,
-          at,
-          accepted: true,
-          type: "Commit",
-          source: "api",
-          confidence: "direct",
-          problem: row.sha,
-          repository: repo.full_name,
-          title: (
-            repo.full_name +
-            " · " +
-            row.sha.slice(0, 7) +
-            " · " +
-            String(row.commit.message ?? "").split(/\r?\n/)[0]
-          ).slice(0, 500),
-        });
+        const rows = await pageOf(`/repos/${name}/commits?${query}`);
+        for (const row of rows) {
+          if (row.author?.login?.toLowerCase() !== handle.toLowerCase())
+            continue;
+          const at = Date.parse(row.commit?.author?.date);
+          if (!Number.isFinite(at) || at < start || at >= end || at > now)
+            continue;
+          if (!/^[a-f0-9]{40}$/i.test(row.sha))
+            throw Error("Invalid commit ID");
+          if (results.has(row.sha)) continue;
+          const subject = String(row.commit.message ?? "").split(/\r?\n/)[0];
+          results.set(row.sha, {
+            id: "commit." + row.sha,
+            platform: "github",
+            handle,
+            at,
+            accepted: true,
+            type: "Commit",
+            source: "api",
+            confidence: "direct",
+            problem: row.sha,
+            repository: name,
+            title: `${name} · ${row.sha.slice(0, 7)} · ${subject}`.slice(
+              0,
+              500,
+            ),
+          });
+          if (results.size >= account.target) break scan;
+        }
       }
-      if (rows.length < 100) break;
+      if (repos.length < 100) break;
     }
-    if (stable) fingerprints[key] = stamp;
+  } catch (error) {
+    if (!checkpoint || !(error instanceof RateLimit) || !results.size)
+      throw error;
+    incomplete = true;
   }
   return {
     events: [...results.values()],
     info: {
-      commitScan: { start, fingerprints, total: repos.size },
+      commitScan: { start, checked, total },
       ...(incomplete ? { error: "GitHub limit · partial scan saved" } : {}),
     },
   };

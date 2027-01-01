@@ -21,6 +21,8 @@ async function main() {
     !handle
   )
     throw Error("Pass a platform and username.");
+  if (platform === "github" && !process.env.GITHUB_TOKEN)
+    throw Error("GITHUB_TOKEN is missing!");
   const now = Date.now(),
     zone = "Asia/Kolkata";
   const goal: Account = {
@@ -60,7 +62,14 @@ async function main() {
       ),
     ]);
   if (info.commitScan)
-    console.log("Public repositories checked", info.commitScan.total);
+    console.log(
+      "Repositories fetched",
+      info.commitScan.total,
+      "checked",
+      info.commitScan.checked,
+      "Committed today",
+      today.length ? "YES" : "NO",
+    );
   else console.log(info);
   console.log(
     "Latest",

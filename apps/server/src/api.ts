@@ -213,7 +213,7 @@ export async function check(
   try {
     const events = read ? await read(a.handle)
       : a.platformId === "github" && a.goal.rule === "Commits"
-        ? (await githubCommits(a, zone, undefined, fetch, Date.now())).events
+        ? (await githubCommits({handle:a.handle, target:a.goal.target}, zone, undefined, fetch, Date.now())).events
         : await adapter(a.platformId).recent(a.handle);
     const now = Date.now(),
       { day, minute } = clock(now, zone);

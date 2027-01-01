@@ -1,5 +1,11 @@
 # Release notes
 
+## [1.3.7](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.7)
+
+- GitHub checks recently pushed repositories first and stops when the daily target is met. A target of one checks for the first verified commit.
+- A saved token enables checks of accessible collaborator, organization and private repositories. Public checking remains available without a token.
+- The GitHub editor shows whether a token is saved and links directly to GitHub’s personal access token settings.
+
 ## [1.3.6](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.6)
 
 - GitHub automatically discovers owned public repositories and counts distinct authored commits by local date. Previous push and all-event goals switch to Commits. Saved historical activity remains available.

@@ -26,7 +26,7 @@ export type Goal = {
   seconds?: number;
 };
 export type Account = Goal & {
-  commitScan?: { start: number; fingerprints: Record<string, string>; total: number };
+  commitScan?: { start: number; checked: number; total: number };
   calendarStats?: { year: number; streak: number; active: number };
   repository?: string;
   profileStats?: { tests: number; day: string; baseline: number };

@@ -753,7 +753,7 @@ function Today({ navigation }: any) {
                           {a.platform === "github" && (
                             <T size={13} color={c.dim}>
                               {a.rule === "Commits" && a.commitScan
-                                ? a.commitScan.total + " public repositories · Active today: "
+                                ? `Checked ${a.commitScan.checked ?? a.commitScan.total} of ${a.commitScan.total} fetched · Active today: `
                                 : "Repositories today · "}
                               {[
                                 ...new Set(

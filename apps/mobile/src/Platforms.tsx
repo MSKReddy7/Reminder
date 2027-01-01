@@ -2,10 +2,10 @@ import { Pencil, Plus, ChevronLeft } from "lucide-react-native";
 import { Mark } from "./Marks";
 import { Tap, IconButton, Caption } from "./ui";
 import React, { useState } from "react";
-import { Alert, View, Switch } from "react-native";
+import { Alert, View, Switch, Linking } from "react-native";
 import * as Secure from "expo-secure-store";
 import { catalog, adapter, rules } from "../../../packages/platform-adapters";
-import { useModel, query } from "./store";
+import { useModel, query, resetGitHubPoll } from "./store";
 import { readAccount } from "../../../packages/platform-adapters/profiles";
 import { Page, Card, Row, T, Button, Field, useColors } from "./ui";
 export default function Platforms({ navigation }: any) {
@@ -22,6 +22,27 @@ export default function Platforms({ navigation }: any) {
     [w, wpm] = useState("0"),
     [ac, acc] = useState("0"),
     [s, seconds] = useState("0");
+  const [tokenState, setTokenState] = useState<
+    "checking" | "saved" | "missing" | "error"
+  >("missing");
+  React.useEffect(() => {
+    if (p !== "github" || !id) {
+      setTokenState("missing");
+      return;
+    }
+    let current = true;
+    setTokenState("checking");
+    Secure.getItemAsync("key." + id)
+      .then((value) => {
+        if (current) setTokenState(value ? "saved" : "missing");
+      })
+      .catch(() => {
+        if (current) setTokenState("error");
+      });
+    return () => {
+      current = false;
+    };
+  }, [p, id]);
   function choose(platform: string, existing = "") {
     const a = m.accounts.find((x) => x.id === existing);
     edit(existing);
@@ -93,12 +114,9 @@ export default function Platforms({ navigation }: any) {
               "Try again after the quota resets.",
             );
           return Alert.alert(
-            "Public profile connected",
+            "Profile connected",
             r === "Commits"
-              ? events.length +
-                  " commits today · " +
-                  info.commitScan?.total +
-                  " public repositories"
+              ? `${events.length} matching commits · ${info.commitScan?.checked} of ${info.commitScan?.total} repositories checked`
               : r === "Daily submissions"
                 ? events.length + " active dates returned"
                 : info.profileStats?.tests + " lifetime tests",
@@ -114,6 +132,7 @@ export default function Platforms({ navigation }: any) {
         return Alert.alert("Add a separate account to keep history isolated.");
       if ((p === "monkeytype" || r === "Commits") && key.trim())
         await Secure.setItemAsync("key." + uid, key.trim());
+      if (r === "Commits" && key.trim()) resetGitHubPoll(uid);
       const a = {
         ...old,
         commitScan: undefined,
@@ -165,7 +184,7 @@ export default function Platforms({ navigation }: any) {
                 ? "Uses the site’s submission calendar. All attempts count, regardless of verdict. LeetCode uses UTC dates."
                 : p === "github"
                   ? r === "Commits"
-                    ? "Automatically finds your public repositories. Counts unique commits you authored today on their default branches, using your selected time zone."
+                    ? "Checks recently pushed repositories for commits you authored today on the default branch. Stops when your daily target is met."
                     : "Track public pull requests or issues. Choose Commits for daily coding."
                   : p === "codewars"
                     ? "Unique kata completions only."
@@ -197,24 +216,54 @@ export default function Platforms({ navigation }: any) {
 
           {r === "Commits" && (
             <>
+              <T bold>
+                {tokenState === "checking"
+                  ? "Checking for a saved token…"
+                  : tokenState === "saved"
+                    ? "GitHub token saved on this device"
+                    : tokenState === "error"
+                      ? "Could not check saved token"
+                      : "No GitHub token saved"}
+              </T>
               <Field
-                label="Optional GitHub token · device only"
+                label={
+                  tokenState === "saved"
+                    ? "Replacement token · leave blank to keep"
+                    : "Optional GitHub token · device only"
+                }
                 secure
                 value={key}
                 set={secret}
               />
               <T color={c.dim}>
-                Public access works without a token. For higher limits, use a
-                read-only token restricted to public repositories. Leave blank
-                to keep your saved token.
+                Without a token, only your public repositories are checked. A
+                read-only token adds accessible private, collaborator and
+                organization repositories. Matching repository names and commit
+                subjects appear in local history and exports. Leave blank to
+                keep your saved token.
               </T>
-              {!!id && (
+              <Button
+                label="GitHub personal access tokens ↗"
+                on={() =>
+                  void Linking.openURL(
+                    "https://github.com/settings/personal-access-tokens/",
+                  ).catch(() =>
+                    Alert.alert(
+                      "Could not open GitHub",
+                      "https://github.com/settings/personal-access-tokens/",
+                    ),
+                  )
+                }
+              />
+              {!!id && tokenState === "saved" && (
                 <Button
                   label="Remove saved GitHub token"
                   on={() => {
                     void Secure.deleteItemAsync("key." + id)
                       .then(() => {
                         secret("");
+                        resetGitHubPoll(id);
+                        setTokenState("missing");
                         Alert.alert("GitHub token removed");
                       })
                       .catch(() => Alert.alert("Could not remove token"));

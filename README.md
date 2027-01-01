@@ -34,16 +34,16 @@ Reminder checks each supported service directly. You can track several accounts 
 | --- | --- |
 | LeetCode, CodeChef, GeeksforGeeks, HackerRank, TakeUForward | Daily activity from each site's public submission calendar. A submission count does not guarantee an accepted solution. |
 | Codeforces | Accepted submissions, all submissions or unique problems. |
-| GitHub | **Commits** discovers your public repositories and counts each unique commit you authored today on a default branch. Separate issue and pull request goals are also available. |
+| GitHub | **Commits** checks for commits you authored today on a default branch, newest pushes first. Separate issue and pull request goals are also available. |
 | Monkeytype | Increases in the public completed-test count after the first daily reading. An optional ApeKey enables timestamped results and speed, accuracy and duration filters. |
 | Codewars | Unique completed kata. |
 | Manual goals | HackerEarth, AtCoder, Exercism, SPOJ, CSES, Code360, InterviewBit, Project Euler and custom practice links. |
 
 Some calendars use unofficial public pages. Review [provider restrictions](docs/feasibility.md) before enabling those checks. Public results can arrive late. A hidden profile, a changed site layout or a provider rate limit can delay verification.
 
-**GitHub setup.** Choose **Platforms → GitHub → Commits** and enter your username. No repository list is needed. Reminder uses your selected time zone and the commit author date. It checks up to 1,000 public repositories you own and up to 1,000 matching commits per repository. A commit must be associated with your GitHub account. Private repositories, other owners' projects and unmerged work on other branches are outside this check. GitHub activity never counts toward other platforms.
+**GitHub setup.** Choose **Platforms → GitHub → Commits** and enter your username. No repository list is needed. Reminder uses your selected time zone and the commit author date. It skips repositories without a push today and stops once your target is met. A target of one verifies the first match instead of counting every commit. GitHub activity never counts toward other platforms.
 
-If you hit a GitHub quota, Reminder respects the retry window. You can optionally supply a read-only token for public repositories in the account editor. The token stays in the device's secure storage and is excluded from backups. The command-line example reads the optional `GITHUB_TOKEN` environment variable.
+If you hit a GitHub quota, Reminder respects the retry window. Without a token, checks cover your public repositories. A read-only token also checks accessible private, collaborator and organization repositories. Matching repository names and commit subjects are stored in local history and included in exports. The token stays in the device's secure storage and is excluded from backups. The command-line example requires the `GITHUB_TOKEN` environment variable.
 
 ## Daily schedule
 
