@@ -7,7 +7,8 @@
   ],
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
+    "release:version": "node scripts/android-version.mjs bump",
     "start": "tsx apps/server/src/index.ts",
     "android": "npm run android -w mobile",
     "generate": "prisma generate"

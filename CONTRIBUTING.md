@@ -76,7 +76,27 @@ On macOS, install Xcode with the iOS 26 SDK and CocoaPods. From `apps/mobile`, r
 4. Commit with a descriptive message and push your branch to your fork. Open a pull request against `main`.
 5. Describe the problem, solution and how to reproduce or verify it. Separate checks you ran from checks still needed. Link related issues.
 
-## Building a release
+## Publishing an Android release
+
+Maintainers can publish a stable version by pushing a version bump to `main`. From an up-to-date checkout with a clean working tree, choose a version higher than the current release. For example:
+
+```sh
+npm run release:version -- 1.3.6
+git diff -- apps/mobile/app.json apps/mobile/android/app/build.gradle
+git add apps/mobile/app.json apps/mobile/android/app/build.gradle
+git commit -m "Release Android 1.3.6"
+git push origin main
+```
+
+The command updates Expo and Android together and increments the Android version code. Add any release notes to [the changelog](CHANGELOG.md) in the same commit. You can also merge the bump through a pull request. Leave the tag and GitHub release to Actions.
+
+[Verify Reminder](https://github.com/MSKReddy7/Reminder/actions/workflows/check.yml) checks the previous push and the latest published version. A version bump starts an ARM64 release build. Signing waits for the core tests and Android debug build. A separate job checks the APK identity, signs with the existing key and verifies the certificate. The publishing job checks the SHA-256 file and creates a release at the exact tested commit with generated notes, the signed APK and its checksum. Ordinary pushes and pull requests cannot trigger publishing.
+
+**Test without publishing.** Choose **Actions → Verify Reminder → Run workflow → main**. The signed test artifact is available for three days. This does not create a tag or change the latest release. To retry a failed release, rerun the original version-bump push after addressing the cause. Check for an existing draft or tag first. The workflow refuses to overwrite an existing tag.
+
+The `android-signing` environment allows only the `main` branch. Its secrets are `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The current keystore and key share a password. Keep offline backups and review changes to the workflow before merging. Anyone who can change workflows on `main` can potentially use the signing key. The signing job has no source checkout and only the publishing job gets write access.
+
+## Building locally
 
 From `apps/mobile/android`, set `NODE_ENV` to `production`. Run `./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a` for the phone APK or `./gradlew :app:bundleRelease` for an app bundle. Outputs are under `app/build/outputs`. Release builds are unsigned by default.
 
