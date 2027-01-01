@@ -81,7 +81,7 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
         ...a,
         id: "2",
         platform: "github",
-        rule: "PushEvent",
+        rule: "IssuesEvent",
         name: "GitHub",
         url: adapter("github").url,
         error: "Offline",
@@ -135,7 +135,7 @@ test("offline SQLite history, delayed rollover, backup rollback and erasure", as
           [
             {
               id: "42",
-              type: "PushEvent",
+              type: "IssuesEvent",
               created_at: new Date(at).toISOString(),
               repo: { name: "a/b" },
             },

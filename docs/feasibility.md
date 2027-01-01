@@ -17,7 +17,7 @@ A manual entry is a user assertion. Public visibility alone does not establish p
 | Exercism | Manual | [Community discussion](https://forum.exercism.org/t/is-there-an-public-api-for-exercism-or-some-sort-of-certificate-generator/2336), no verified public history contract |
 | SPOJ | Manual | Status page automation unconfirmed |
 | CSES | Manual | Personal submission history requires access |
-| GitHub | Limited automatic | [Public events](https://docs.github.com/en/rest/activity/events) can lag, respect X-Poll-Interval, pushes are events, not private contributions |
+| GitHub | Public repositories | [List commits](https://docs.github.com/en/rest/commits/commits#list-commits) uses the default branch and author filter. Issue and pull request goals use [public events](https://docs.github.com/en/rest/activity/events). |
 | Code360 | Manual | Authorized personal feed unconfirmed |
 | InterviewBit | Manual | Personal practice feed unconfirmed |
 | Project Euler | Manual | Solve totals cannot date individual submissions |

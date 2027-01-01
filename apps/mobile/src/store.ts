@@ -172,7 +172,7 @@ export const useModel = create<Model>((set, get) => ({
     if (!a || !a.enabled || get().busy.includes(id) || !canSync(a)) return;
     if (heatmapSite(a.platform) && a.error === blocked) return;
     const poll =
-      a.platform === "github" ? githubPoll(kv, id, a.handle) : undefined;
+      a.platform === "github" ? githubPoll(kv, id, a.handle + ":" + a.rule) : undefined;
     if (
       poll &&
       poll.delay > 0 &&
@@ -227,12 +227,12 @@ export const useModel = create<Model>((set, get) => ({
             else if (e.units !== 0) put(id, e);
           });
       });
-      poll?.finish(true);
+      poll?.finish(!info.error);
       patch = {
         ...info,
-        attempted: undefined,
-        checked: Date.now(),
-        error: undefined,
+        attempted: info.error ? Date.now() : undefined,
+        checked: info.error ? a.checked : Date.now(),
+        error: info.error,
       };
       reconcileHistory();
     } catch (e) {

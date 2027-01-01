@@ -45,6 +45,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   clock,
+  matchesGitHubGoal,
   checkSlot,
   daysBack,
   midnight,
@@ -587,6 +588,7 @@ function Today({ navigation }: any) {
                 (e) =>
                   e.handle === a.handle &&
                   e.platform === a.platform &&
+                  matchesGitHubGoal(a, e) &&
                   e.at <= now,
               );
               const last = recent.find(
@@ -606,7 +608,9 @@ function Today({ navigation }: any) {
               const subtitle = busy
                 ? "Syncing…"
                 : (a.error ??
-                  (a.done
+                  (a.rule === "Commits"
+                    ? a.count + (a.count === 1 ? " commit" : " commits") + (a.done ? " · Done" : " today")
+                    : a.done
                     ? a.rule === "Daily submissions"
                       ? a.count + " submitted · Done"
                       : "Completed"
@@ -748,16 +752,18 @@ function Today({ navigation }: any) {
                           )}
                           {a.platform === "github" && (
                             <T size={13} color={c.dim}>
-                              Repositories today ·{" "}
+                              {a.rule === "Commits" && a.commitScan
+                                ? a.commitScan.total + " public repositories · Active today: "
+                                : "Repositories today · "}
                               {[
                                 ...new Set(
                                   recent
                                     .filter(
                                       (e) =>
-                                        e.type === "PushEvent" &&
+                                        (a.rule === "Commits" ? e.type === "Commit" : e.type === a.rule) &&
                                         clock(e.at, o.zone).day === day,
                                     )
-                                    .map((e) => e.title),
+                                    .map((e) => e.repository ?? e.title),
                                 ),
                               ].join(", ") || "None"}
                             </T>

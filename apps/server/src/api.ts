@@ -12,6 +12,7 @@ import {
   midnight,
 } from "../../../packages/reminder-engine";
 import type { Evidence, Schedule } from "../../../packages/shared-types";
+import { githubCommits } from "../../../packages/platform-adapters/githubCommits";
 export const db = new PrismaClient();
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("hex");
@@ -210,7 +211,10 @@ export async function check(
   if (!a?.enabled || !a.goal) return;
   const zone = a.user.preferences!.zone;
   try {
-    const events = await (read ?? adapter(a.platformId).recent)(a.handle);
+    const events = read ? await read(a.handle)
+      : a.platformId === "github" && a.goal.rule === "Commits"
+        ? (await githubCommits(a, zone, undefined, fetch, Date.now())).events
+        : await adapter(a.platformId).recent(a.handle);
     const now = Date.now(),
       { day, minute } = clock(now, zone);
     const end = midnight(now, zone);

@@ -31,7 +31,7 @@ export function rules(id: string) {
     case "codeforces":
       return ["accepted", "any", "unique"];
     case "github":
-      return ["PushEvent", "PullRequestEvent", "IssuesEvent", "any"];
+      return ["Commits", "PullRequestEvent", "IssuesEvent"];
     case "codewars":
       return ["unique"];
     case "monkeytype":

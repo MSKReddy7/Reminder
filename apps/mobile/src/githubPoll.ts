@@ -28,7 +28,8 @@ export function githubPoll(
     limited = false,
     failures = current?.failures ?? 0;
   const request: typeof fetch = async (url, init) => {
-    const first = !String(url).includes("&page=");
+    const first =
+      String(url).includes("/events/public") && !String(url).includes("&page=");
     const headers = new Headers(init?.headers);
     headers.set("Accept", "application/vnd.github+json");
     if (first && etag) headers.set("If-None-Match", etag);
@@ -37,7 +38,7 @@ export function githubPoll(
     const h = response.headers;
     const server = Date.parse(h.get("date") ?? "") || started;
     const poll = Math.max(60, Number(h.get("x-poll-interval")) || 0);
-    if (first) due = started + poll * 1000;
+    if (!due) due = started + poll * 1000;
     const retry = h.get("retry-after");
     const wait =
       retry && !Number.isFinite(Number(retry))
@@ -45,6 +46,9 @@ export function githubPoll(
         : Number(retry) * 1000;
     const reset = Number(h.get("x-ratelimit-reset")) * 1000 - server;
     const exhausted = h.get("x-ratelimit-remaining") === "0";
+    const remaining = Number(h.get("x-ratelimit-remaining"));
+    if (remaining > 0 && reset > 0 && !first)
+      due = Math.max(due, started + Math.ceil(reset / remaining));
     if (exhausted && reset > 0) due = Math.max(due, started + reset + 1000);
     if (wait > 0) due = Math.max(due, started + wait);
     limited =

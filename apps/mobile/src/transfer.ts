@@ -39,6 +39,7 @@ const account = goal
     (a) =>
       Object.hasOwn(catalog, a.platform) &&
       (rules(a.platform).includes(a.rule) ||
+        (a.platform === "github" && ["any", "PushEvent"].includes(a.rule)) ||
         (["Daily submissions", "Saved heatmap"].includes(
           rules(a.platform)[0],
         ) &&
@@ -49,6 +50,7 @@ const account = goal
       (a.platform === "custom" || adapter(a.platform).url === a.url),
   );
 const event = z.object({
+  repository: str.optional(),
   platform: str,
   handle: str,
   id: str,

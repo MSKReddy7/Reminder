@@ -1,5 +1,12 @@
 # Release notes
 
+## [1.3.6](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.6)
+
+- GitHub automatically discovers owned public repositories and counts distinct authored commits by local date. Previous push and all-event goals switch to Commits. Saved historical activity remains available.
+- Today shows the number of commits and active repositories. Open Activity for short commit IDs and subjects.
+- The phone reuses results for unchanged repositories and can resume interrupted scans after GitHub resets its rate limit. A read-only token is optional.
+- Android builds use the original release certificate. GitHub Actions verifies the package and publishes a signed ARM64 APK and SHA-256 file after checks pass.
+
 ## [1.3.5](https://github.com/MSKReddy7/Reminder/releases/tag/v1.3.5)
 
 **Reminder for Android** brings daily practice goals, background profile checks and a floating countdown into one app. It works without a separate Reminder account.

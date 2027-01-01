@@ -32,7 +32,7 @@ test(
       const { id } = await call("/accounts", "PUT", {
         platform: "github",
         handle: "octocat",
-        rule: "PushEvent",
+        rule: "IssuesEvent",
         target: 1,
         enabled: true,
       });

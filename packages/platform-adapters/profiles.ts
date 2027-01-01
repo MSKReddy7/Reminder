@@ -2,6 +2,7 @@ import { calendar, calendarRule } from "./calendar";
 import type { Account, Evidence } from "../shared-types";
 import { adapter, rules } from "./index";
 import { clock } from "../reminder-engine";
+import { githubCommits } from "./githubCommits";
 
 export function profileLink(a: Pick<Account, "platform" | "handle" | "url">) {
   const h = encodeURIComponent(a.handle);
@@ -46,6 +47,8 @@ async function read(url: string, request: typeof fetch) {
 export function autoAccounts(accounts: Account[]) {
   return accounts.map((a) => {
     const rule = rules(a.platform)[0];
+    if (a.platform === "github" && ["any", "PushEvent"].includes(a.rule))
+      return { ...a, rule: "Commits", checked: undefined, attempted: undefined, error: undefined };
     if (rule === calendarRule && a.rule !== rule) {
       const { repository, profileStats, publicOnly, ...account } = a;
       return { ...account, rule, checked: undefined, error: undefined };
@@ -63,6 +66,8 @@ export async function readAccount(
   request: typeof fetch = fetch,
   now = Date.now(),
 ): Promise<{ events: Evidence[]; info: Partial<Account> }> {
+  if (a.platform === "github" && a.rule === "Commits")
+    return githubCommits(a, zone, key, request, now, true);
   if (rules(a.platform)[0] === calendarRule)
     return calendar(a, zone, request, now);
   if (a.platform === "monkeytype" && !key) {

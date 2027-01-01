@@ -67,7 +67,11 @@ export default function Platforms({ navigation }: any) {
       if (test) {
         const saved =
           key.trim() || (await Secure.getItemAsync("key." + uid)) || undefined;
-        if (r === "Daily submissions" || (p === "monkeytype" && !saved)) {
+        if (
+          r === "Commits" ||
+          r === "Daily submissions" ||
+          (p === "monkeytype" && !saved)
+        ) {
           const { info, events } = await readAccount(
             {
               platform: p,
@@ -81,12 +85,23 @@ export default function Platforms({ navigation }: any) {
               enabled: true,
             },
             m.options.zone,
+            r === "Commits" ? saved : undefined,
           );
+          if (info.error)
+            return Alert.alert(
+              "GitHub rate limit",
+              "Try again after the quota resets.",
+            );
           return Alert.alert(
             "Public profile connected",
-            r === "Daily submissions"
-              ? events.length + " active dates returned"
-              : info.profileStats?.tests + " lifetime tests",
+            r === "Commits"
+              ? events.length +
+                  " commits today · " +
+                  info.commitScan?.total +
+                  " public repositories"
+              : r === "Daily submissions"
+                ? events.length + " active dates returned"
+                : info.profileStats?.tests + " lifetime tests",
           );
         }
         const items = await source.recent(user, saved);
@@ -97,10 +112,11 @@ export default function Platforms({ navigation }: any) {
       }
       if (old && old.handle !== user)
         return Alert.alert("Add a separate account to keep history isolated.");
-      if (p === "monkeytype" && key.trim())
+      if ((p === "monkeytype" || r === "Commits") && key.trim())
         await Secure.setItemAsync("key." + uid, key.trim());
       const a = {
         ...old,
+        commitScan: undefined,
         attempted: undefined,
         checked: undefined,
         error: undefined,
@@ -108,7 +124,7 @@ export default function Platforms({ navigation }: any) {
         handle: user,
         name: p === "custom" ? name.trim() : catalog[p][0],
         id: uid,
-        enabled: true,
+        enabled: old?.enabled ?? true,
         rule: r,
         target: +t,
         wpm: +w,
@@ -148,7 +164,9 @@ export default function Platforms({ navigation }: any) {
               : r === "Daily submissions"
                 ? "Uses the site’s submission calendar. All attempts count, regardless of verdict. LeetCode uses UTC dates."
                 : p === "github"
-                  ? "Public events can arrive late. Any counts all public events."
+                  ? r === "Commits"
+                    ? "Automatically finds your public repositories. Counts unique commits you authored today on their default branches, using your selected time zone."
+                    : "Track public pull requests or issues. Choose Commits for daily coding."
                   : p === "codewars"
                     ? "Unique kata completions only."
                     : p === "monkeytype"
@@ -177,6 +195,34 @@ export default function Platforms({ navigation }: any) {
             />
           )}
 
+          {r === "Commits" && (
+            <>
+              <Field
+                label="Optional GitHub token · device only"
+                secure
+                value={key}
+                set={secret}
+              />
+              <T color={c.dim}>
+                Public access works without a token. For higher limits, use a
+                read-only token restricted to public repositories. Leave blank
+                to keep your saved token.
+              </T>
+              {!!id && (
+                <Button
+                  label="Remove saved GitHub token"
+                  on={() => {
+                    void Secure.deleteItemAsync("key." + id)
+                      .then(() => {
+                        secret("");
+                        Alert.alert("GitHub token removed");
+                      })
+                      .catch(() => Alert.alert("Could not remove token"));
+                  }}
+                />
+              )}
+            </>
+          )}
           {p === "monkeytype" && (
             <>
               <Field

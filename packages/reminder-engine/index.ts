@@ -44,6 +44,11 @@ export function midnight(now: number, zone: string) {
   }
   return high;
 }
+export function matchesGitHubGoal(goal: Goal, event: Evidence) {
+  if (goal.platform !== "github") return true;
+  if (goal.rule !== "Commits") return event.type !== "Commit";
+  return event.type === "Commit" && event.source === "api";
+}
 export function progress(
   goal: Goal,
   events: Evidence[],
@@ -75,6 +80,7 @@ export function progress(
           (e) =>
             e.platform === goal.platform &&
             e.handle === goal.handle &&
+            matchesGitHubGoal(goal, e) &&
             e.at <= now &&
             clock(e.at, zone).day === day,
         )
@@ -91,7 +97,7 @@ export function progress(
         (e.seconds ?? 0) >= (goal.seconds ?? 0)),
   );
   const count =
-    goal.rule === "unique"
+    goal.rule === "unique" || goal.rule === "Commits"
       ? new Set(valid.map((e) => e.problem)).size
       : valid.length;
   return {

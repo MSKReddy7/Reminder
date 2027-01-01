@@ -37,7 +37,11 @@ async function main() {
   const { events, info } = await readAccount(
     goal,
     zone,
-    platform === "monkeytype" ? process.env.MONKEYTYPE_APEKEY : undefined,
+    platform === "github"
+      ? process.env.GITHUB_TOKEN
+      : platform === "monkeytype"
+        ? process.env.MONKEYTYPE_APEKEY
+        : undefined,
     fetch,
     now,
   );
@@ -52,10 +56,12 @@ async function main() {
   if (platform === "github")
     console.log("Repositories", [
       ...new Set(
-        today.filter((e) => e.type === "PushEvent").map((e) => e.title),
+        today.filter((e) => e.type === "Commit").map((e) => e.repository),
       ),
     ]);
-  console.log(info);
+  if (info.commitScan)
+    console.log("Public repositories checked", info.commitScan.total);
+  else console.log(info);
   console.log(
     "Latest",
     events
