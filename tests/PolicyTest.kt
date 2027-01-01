@@ -1,6 +1,11 @@
 package app.theremainder.mobile
 
 fun main() {
+    check(Policy.dockHint(false,false,true)=="Tap anywhere to close")
+    check(Policy.dockHint(true,false,true)=="Tap anywhere to snooze")
+    check(Policy.dockHint(true,true,true)=="Tap anywhere to close")
+    check(Policy.dockHint(true,false,false)=="Tap the panel to snooze")
+    check(Policy.dockHint(false,false,false)=="Tap the panel to close")
     check(!Policy.needsCheck(8,0,false,false))
     check(Policy.needsCheck(8,1,false,false))
     check(Policy.needsCheck(8,0,true,false))

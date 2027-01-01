@@ -45,7 +45,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         timer.setTextColor(color("timerColor",Color.WHITE))
         remaining.setTextColor(color("fillColor",mint))
         hint.setTextColor(timer.currentTextColor)
-        hint.text=if(style.optBoolean("outside",true))"Tap anywhere to snooze" else "Tap the panel to snooze"
+        updateHint()
         val font=when(style.optString("font")){
             "Regular"->Typeface.DEFAULT
             "Bold"->Typeface.DEFAULT_BOLD
@@ -140,6 +140,10 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
         alpha=.76f
         setOnClickListener { expand(false) }
     }
+    private fun updateHint() {
+        val label=Policy.dockHint(ReminderSound.ringingIsland,testing,style.optBoolean("outside",true))
+        if(hint.text!=label)hint.text=label
+    }
     private fun panelTime(seconds:Long):CharSequence {
         val text=formatTime(seconds,style.optString("format","HH:MM:SS"))
         if(seconds%2L==0L || !ValueAnimator.areAnimatorsEnabled())return text
@@ -187,6 +191,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
             val ms=settings.optLong("end")-System.currentTimeMillis()
             if(ms<=0 || !DockPermissionManager.allowed(context)){DockStateManager.close();return}
             val seconds=(ms+999)/1000
+            if(expanded)updateHint()
             timer.text=panelTime(seconds)
             mini.text=formatTime(seconds,style.optString("miniFormat","Auto"))
             postDelayed(this,(ms-1)%1000+1)
@@ -383,7 +388,7 @@ internal class FloatingDockView(c:Context,data:JSONObject,total:Int,left:List<JS
     }
     fun expand(full:Boolean){
         if(disposed || closing)return
-        if(!full && !testing)ReminderSound.stopIsland()
+        if(full)updateHint() else if(!testing)ReminderSound.stopIsland()
         if(expanded==full){if(full)resetTimeout();return}
         expanded=full
         resetTimeout()

@@ -1,6 +1,11 @@
 package app.theremainder.mobile
 
 internal object Policy {
+    fun dockHint(ringing:Boolean,preview:Boolean,outside:Boolean):String {
+        val action=if(ringing && !preview)"snooze" else "close"
+        return if(outside)"Tap anywhere to $action" else "Tap the panel to $action"
+    }
+
     // The same path runs backwards when the user closes or reverses the panel.
     private fun smoothStep(t:Float):Float {
         val x=t.coerceIn(0f,1f)
