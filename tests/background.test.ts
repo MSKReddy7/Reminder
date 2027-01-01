@@ -47,7 +47,7 @@ test("headless checks rest completed goals and recheck once on dates in either d
     accounts,
     events,
     roll: () => {},
-    options: { zone, minutes: defaults, pause: 0 },
+    options: { zone, minutes: defaults, pause: 0, refreshMinutes: 1 },
     refresh: async (
       id: string,
       deadline?: number,
@@ -172,4 +172,13 @@ test("headless checks rest completed goals and recheck once on dates in either d
     ...accounts.filter((a) => a.enabled).map((a) => a.id),
     "github",
   ]);
+  model.options.refreshMinutes = 5;
+  model.refresh = original;
+  calls.length = 0;
+  now = noon - 24 * 3600000 + 4 * 60000;
+  await task!();
+  assert.equal(calls.length, 0);
+  now += 60000;
+  await task!();
+  assert.equal(calls.length, 7);
 });

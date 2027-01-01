@@ -27,6 +27,19 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         Handler(Looper.getMainLooper()).post {
             val snapshot = JSONObject(payload)
             val prefs = state(ctx)
+            val old=JSONObject(prefs.getString("snapshot","{}")!!)
+            val changed=old.optString("intervals")!=snapshot.optString("intervals") ||
+                old.optString("minutes")!=snapshot.optString("minutes")
+            if(changed){
+                ReminderSound.stop()
+                val nm=ctx.getSystemService(NotificationManager::class.java)
+                nm.cancel(91);nm.cancel(94)
+                prefs.edit().remove("occurrence").apply()
+            }
+            if(old.optLong("refreshMinutes",1L)!=snapshot.optLong("refreshMinutes",1L)){
+                WorkManager.getInstance(ctx).cancelAllWorkByTag("practice-minute")
+                prefs.edit().remove("backup").apply()
+            }
             prefs.edit().putString("snapshot", payload).apply()
             val verified = snapshot.optLong("verifiedAt")
             if(verified>0) {
@@ -190,8 +203,10 @@ internal fun reconcile(c: Context, force: Boolean = false) {
                     .setInitialDelay(15,TimeUnit.MINUTES).build())
             prefs.edit().putBoolean("recovery",true).apply()
         }
-        val slot = Policy.checkSlot(now)
-        val due = slot + 60000L
+        val step=o.optLong("refreshMinutes",1L).coerceIn(1L,1440L).toInt()
+        val minuteOfDay=calendar.get(Calendar.HOUR_OF_DAY)*60+calendar.get(Calendar.MINUTE)
+        val slot=Policy.refreshSlot(now,minuteOfDay,step)
+        val due=minOf(end,slot+step*60000L)
         if (prefs.getLong("backup",0)!=due) {
             prefs.edit().putLong("backup",due).apply()
             // A new minute must not cancel the worker currently handing off to it.
@@ -220,7 +235,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     val island=pending && minute>=islandStart && o.optBoolean("dockEnabled")
     DockStateManager.reconcileDock(c,o,goals.size,left,minute,skip || pause>now || quiet)
     val intervals=(0..2).map { i -> o.optJSONArray("intervals")?.optInt(i) ?: if(i==2)10 else 60 }
-    val window=Policy.window(now,times,end,intervals)
+    val window=Policy.window(now,times,end,intervals,calendar.get(Calendar.MINUTE))
     val period=window.period
     // Each alert has a stable identity. Reconciliation must never revive a cleared slot.
     val key="$period/${window.slot}"
@@ -228,7 +243,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
     // A new install or upgrade in the middle of a period joins at the next scheduled ring.
     if(previous==null && period>=0 && now-window.slot>=60000L)
         prefs.edit().putString("occurrence",key).apply()
-    val fresh=previous!=key && (previous!=null || now-window.slot<60000L)
+    val fresh=window.slot>0 && previous!=key && (previous!=null || now-window.slot<60000L)
     val periodEnd=times.getOrNull(period+1)?:end
     val limit=if(from!=until && from>now)minOf(periodEnd,from) else periodEnd
     nm.cancel(92)
@@ -247,6 +262,7 @@ internal fun reconcile(c: Context, force: Boolean = false) {
         return
     }
     arm(minOf(window.next,limit),true)
+    if(window.slot==0L){ clear();ReminderSound.stop();return }
     if(period==2){
         // No notification channels or notification permission are needed for the island.
         nm.cancel(91);nm.cancel(94)

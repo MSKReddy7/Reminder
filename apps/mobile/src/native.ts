@@ -1,3 +1,4 @@
+import { isScheduledMinute } from "./nextTimes";
 import { requireOptionalNativeModule } from "expo";
 const apple = requireOptionalNativeModule("PracticeKit");
 import { NativeModules, Platform } from "react-native";
@@ -64,7 +65,7 @@ export function schedule(payload: string) {
         const m = clock(at, o.zone).minute;
         if (m < o.minutes[0] || quiet(m, o.quietStart, o.quietEnd)) continue;
         const i = m >= o.minutes[2] ? 2 : m >= o.minutes[1] ? 1 : 0;
-        if ((m - o.minutes[i]) % o.intervals[i] !== 0) continue;
+        if (!isScheduledMinute(m, o.minutes[i], o.intervals[i])) continue;
         if (i === 2) {
           if (o.dockEnabled) await apple?.alarm(at).catch(() => false);
           break;

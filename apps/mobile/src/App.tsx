@@ -1,4 +1,4 @@
-import { nextTimes } from "./nextTimes";
+import { nextTimes, timeWithSeconds, refreshWindow } from "./nextTimes";
 import { dailyProgress } from "./dailyProgress";
 import { heatmapSite } from "../../../packages/platform-adapters/calendar";
 import { refreshSelected, retireLegacyTimer } from "./background";
@@ -158,11 +158,12 @@ function Monitor() {
     void retireLegacyTimer().catch(() => {});
   }, []);
   const slot = checkSlot(now);
+  const refreshSlot = refreshWindow(now, o.zone, o.refreshMinutes).slot;
   useEffect(() => {
     if (!goals.length || AppState.currentState !== "active") return;
     if (Platform.OS === "android") return; // Native scheduler also runs in the foreground.
     void refreshSelected().catch(() => {});
-  }, [slot, day, goals.length]);
+  }, [refreshSlot, day, goals.length]);
   const payload = JSON.stringify({
     ...o,
     end,
@@ -191,6 +192,25 @@ function Monitor() {
 
   return null;
 }
+function FooterClock({ zone }: { zone: string }) {
+  const c = useColors();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      timer = setTimeout(tick, 1000 - (at % 1000));
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <T color={c.dim} size={12} style={{ textAlign: "center" }}>
+      {timeWithSeconds(now, zone)} · {zone}
+    </T>
+  );
+}
 function Today({ navigation }: any) {
   const {
       m,
@@ -198,7 +218,6 @@ function Today({ navigation }: any) {
       o,
       day,
       minute,
-      time,
       end,
       goals,
       pending,
@@ -817,7 +836,7 @@ function Today({ navigation }: any) {
             <T bold size={14}>{value}</T>
           </View>
         ))}
-        <T color={c.dim} size={12} style={{ textAlign: "center" }}>{time} · {o.zone}</T>
+        <FooterClock zone={o.zone} />
       </View>
     </Animated.ScrollView>
   );

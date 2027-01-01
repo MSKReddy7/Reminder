@@ -1,6 +1,27 @@
 import { checkSlot, clock, quiet } from "../../../packages/reminder-engine";
 import type { Options } from "./store";
 
+export function isScheduledMinute(minute: number, start: number, step: number) {
+  return (
+    minute >= start && (step < 60 ? minute % 60 : minute - start) % step === 0
+  );
+}
+
+export function timeWithSeconds(at: number, zone: string) {
+  return (
+    clock(at, zone).time +
+    ":" +
+    String(new Date(at).getUTCSeconds()).padStart(2, "0")
+  );
+}
+
+export function refreshWindow(now: number, zone: string, minutes = 1) {
+  const step = Math.max(1, Math.min(1440, minutes));
+  const minute = clock(now, zone).minute;
+  const slot = checkSlot(now) - (minute % step) * 60000;
+  return { slot, next: slot + step * 60000 };
+}
+
 export function nextTimes(
   now: number,
   end: number,
@@ -9,30 +30,33 @@ export function nextTimes(
   automatic: boolean,
   unfinishedAutomatic: boolean,
 ) {
-  const nextMinute = checkSlot(now) + 60000;
+  const nextMinute = refreshWindow(now, o.zone, o.refreshMinutes).next;
   const refresh = !automatic
     ? "Off"
     : !unfinishedAutomatic || nextMinute >= end
-      ? "Tomorrow · " + clock(end, o.zone).time
-      : clock(nextMinute, o.zone).time;
+      ? "Tomorrow · " + timeWithSeconds(end, o.zone)
+      : timeWithSeconds(nextMinute, o.zone);
   if (!o.float && !o.dockEnabled) return { alarm: "Off", refresh };
   if (!pending || o.vacation) return { alarm: "None today", refresh };
   const { minute, day } = clock(now, o.zone);
   if (o.rest.includes(new Date(day + "T12:00Z").getUTCDay()))
     return { alarm: "Rest day", refresh };
 
-  // Only the second and third periods ring. Stay aligned to each period's start.
+  // Only the second and third periods ring.
   for (const i of [1, 2]) {
     if (!(i === 1 ? o.float : o.dockEnabled)) continue;
     const start = o.minutes[i],
       step = o.intervals[i];
-    const first =
-      start + Math.max(0, Math.ceil((minute + 1 - start) / step)) * step;
-    for (let m = first; m < (o.minutes[i + 1] ?? 1440); m += step) {
+    for (
+      let m = Math.max(start, minute + 1);
+      m < (o.minutes[i + 1] ?? 1440);
+      m++
+    ) {
+      if (!isScheduledMinute(m, start, step)) continue;
       if (quiet(m, o.quietStart, o.quietEnd)) continue;
       const at = checkSlot(now) + (m - minute) * 60000;
       if (at >= o.pause && at < end)
-        return { alarm: clock(at, o.zone).time, refresh };
+        return { alarm: timeWithSeconds(at, o.zone), refresh };
     }
   }
   return { alarm: "None today", refresh };

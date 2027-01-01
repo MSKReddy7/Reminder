@@ -71,7 +71,24 @@ fun main() {
     check(Policy.window(end,starts,end,intervals).period==-1)
     val custom=listOf(0L,37L,61L).map{it*60000}
     check(Policy.window(36*60000L,custom,end,listOf(7,15,20)).next==37*60000L)
-    check(Policy.window(60*60000L,custom,end,listOf(7,15,20)).slot==52*60000L)
-    check(Policy.window(61*60000L,custom,end,listOf(7,15,20)).next==81*60000L)
+    check(Policy.window(60*60000L,custom,end,listOf(7,15,20)).slot==60*60000L)
+    check(Policy.window(61*60000L,custom,end,listOf(7,15,20)).next==80*60000L)
+    val short=listOf(60,20,10)
+    val waiting=Policy.window(1051*60000L,starts,end,short)
+    check(waiting.slot==0L && waiting.next==1060*60000L)
+    check(Policy.window(1060*60000L,starts,end,short).next==1080*60000L)
+    // The epoch minute is offset by 30 minutes from local time in India.
+    for(step in 1..59)for(m in 0..59){
+        val now=(750L+m)*60000+3210
+        val w=Policy.window(now,listOf(1L,750L*60000,900L*60000),end,listOf(60,step,10),m)
+        check(w.slot==(750L+(m/step)*step)*60000)
+        check(w.next==(750L+minOf(60,(m/step+1)*step))*60000)
+    }
+    for (step in listOf(1,5,7,20,60,90,1440)) {
+        for (m in 0 until 1440) {
+            val now=(330L+m)*60000L+23456
+            check(Policy.refreshSlot(now,m,step)==(330L+m/step*step)*60000L)
+        }
+    }
     println("Android policy checks passed")
 }

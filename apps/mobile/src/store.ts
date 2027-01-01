@@ -39,6 +39,7 @@ export const initial = {
   notify: true,
   float: true,
   intervals: defaultIntervals,
+  refreshMinutes: 1,
   vibrate: true,
   quietStart: 0,
   quietEnd: 0,

@@ -2,6 +2,7 @@ import Permissions from "./Permissions";
 import DockEditor from "./DockEditor";
 import {
   Clock3,
+  RefreshCw,
   CalendarDays,
   PanelsTopLeft,
   Palette,
@@ -83,6 +84,7 @@ export default function Settings() {
   const m = useModel(),
     o = m.options,
     c = useColors(),
+    [refresh, setRefresh] = useState(String(o.refreshMinutes)),
     [zone, tz] = useState(o.zone),
     [times, set] = useState(o.minutes.map(human)),
     [from, setFrom] = useState(human(o.quietStart)),
@@ -212,14 +214,65 @@ export default function Settings() {
       </T>
       <Permissions />
       <Section
+        title="Profile refresh"
+        icon={RefreshCw}
+        subtitle={
+          o.refreshMinutes >= 1440
+            ? "At midnight"
+            : o.refreshMinutes === 1
+              ? "Every minute"
+              : "Every " + o.refreshMinutes + " minutes"
+        }
+      >
+        <T color={c.dim}>
+          Check unfinished profiles at this interval from midnight. Completed
+          profiles rest until the date changes. A new day always starts a fresh
+          check, even for intervals of a day or longer.
+        </T>
+        <Field
+          label="Refresh every · minutes"
+          value={refresh}
+          set={setRefresh}
+        />
+        <Row>
+          {[1, 5, 10, 15, 30, 60].map((n) => (
+            <Button
+              key={n}
+              label={String(n)}
+              active={refresh === String(n)}
+              on={() => setRefresh(String(n))}
+            />
+          ))}
+        </Row>
+        <Button
+          label="Save refresh interval"
+          active
+          on={() => {
+            const value = Number(refresh);
+            if (
+              !/^\d+$/.test(refresh.trim()) ||
+              !Number.isSafeInteger(value) ||
+              value < 1
+            )
+              return Alert.alert(
+                "Enter a whole number of minutes, starting at 1.",
+              );
+            save({ refreshMinutes: value });
+            setRefresh(String(value));
+            Alert.alert("Refresh interval saved");
+          }}
+        />
+      </Section>
+      <Section
         title="Daily schedule"
         icon={Clock3}
         subtitle={o.minutes.map(human).join("  ·  ")}
       >
         <T color={c.dim}>
           Each period ends when the next begins. The island ends at midnight.
-          Unfinished goals sync every minute. Alerts stop when all goals are
-          complete.
+          Intervals under 60 minutes follow clock multiples. A 20-minute
+          interval runs at the hour, 20 past and 40 past. Alerts stop when all
+          goals are complete.
         </T>
         {Platform.OS === "android" && (
           <>

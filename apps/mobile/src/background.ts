@@ -1,3 +1,4 @@
+import { refreshWindow } from "./nextTimes";
 import { dailyProgress } from "./dailyProgress";
 import { canSync } from "../../../packages/platform-adapters/profiles";
 import * as Background from "expo-background-task";
@@ -73,8 +74,8 @@ let pendingCheck: Promise<void> | undefined;
 async function runCheck(force: boolean) {
   useModel.getState().roll();
   const now = Date.now(),
-    slot = checkSlot(now),
-    zone = useModel.getState().options.zone,
+    { zone, refreshMinutes } = useModel.getState().options,
+    { slot } = refreshWindow(now, zone, refreshMinutes),
     day = clock(now, zone).day,
     changed = needsDateCheck(day);
   const currentDay = () =>
@@ -102,7 +103,7 @@ async function runCheck(force: boolean) {
     }
   }
   // Let other sources finish before waiting for GitHub's next allowed request.
-  const deadline = slot + 55000;
+  const deadline = checkSlot(now) + 55000;
   for (const id of deferred) {
     if (Date.now() >= deadline) break;
     if (!shouldCheck(id)) continue;

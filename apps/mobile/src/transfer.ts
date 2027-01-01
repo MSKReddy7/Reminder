@@ -87,6 +87,7 @@ const options = z.object({
   theme: str,
   notify: z.boolean(),
   float: z.boolean(),
+  refreshMinutes: z.int().positive().default(1),
   intervals: z.tuple([interval, interval, interval]).default(defaultIntervals),
   vibrate: z.boolean(),
   quietStart: z.int().min(0).max(1439).default(0),
