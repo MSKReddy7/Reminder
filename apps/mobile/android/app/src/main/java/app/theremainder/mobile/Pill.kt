@@ -10,10 +10,13 @@ import android.widget.*
 import org.json.JSONObject
 
 internal object Pill {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val expire = Runnable { hide() }
     private var root: LinearLayout? = null
     private var manager: WindowManager? = null
 
     fun hide() {
+        handler.removeCallbacks(expire)
         root?.let { runCatching { manager?.removeViewImmediate(it) } }
         root = null
         manager = null
@@ -74,18 +77,24 @@ internal object Pill {
         }
         box.addView(ring,dp(26),dp(26))
         label(if(expanded) "The Remainder · $percent%" else "  ${left.size} left · $percent%")
+        fun dismiss() {
+            state(c).edit().putLong("hidden",System.currentTimeMillis()+Policy.interval).apply()
+            hide()
+        }
+        if(!expanded) label("    ×  ") { dismiss() }
         if(expanded) {
             label("Reset in ${(data.getLong("end")-System.currentTimeMillis())/60000} min")
             goals.sortedBy { it.getBoolean("done") }.take(4).forEach { g ->
                 label((if(g.getBoolean("done")) "✓ " else "○ ")+g.getString("name")) { openGoal(c,g).send() }
             }
             label("Open dashboard") { hide();home(c).send() }
-            label("Hide for 1 hour") { state(c).edit().putLong("hidden",System.currentTimeMillis()+3600000).apply();hide() }
+            label("Hide for 5 minutes") { dismiss() }
         }
         manager=wm
         runCatching {
             wm.addView(box,params)
             root=box
+            handler.postDelayed(expire,if(expanded) 45000L else 15000L)
             box.scaleX=.85f;box.scaleY=.85f
             box.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(android.view.animation.OvershootInterpolator()).start()
         }.onFailure { hide() }

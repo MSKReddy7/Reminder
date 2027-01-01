@@ -132,8 +132,13 @@ export default function Settings() {
       <Section
         title="Daily schedule"
         icon={Clock3}
-        subtitle="Time zone, alerts and quiet hours"
+        subtitle={times[0] + " – 23:59 · Every 5 min"}
       >
+        <T color={c.dim}>
+          While any selected goal is pending, all selected accounts are checked
+          every 5 minutes from the first start time until midnight. Android can
+          delay background checks. Alerts stop when all goals are complete.
+        </T>
         <Field label="Time zone" value={zone} set={tz} />
         {(["notify", "float", "alarm"] as const).map((k, i) => (
           <View key={k}>
@@ -168,6 +173,17 @@ export default function Settings() {
             />
           </View>
         ))}
+        <Row>
+          <T>Alarm repeat · {o.repeat ? o.repeat + " min" : "Once"}</T>
+          {[0, 5, 10, 15].map((n) => (
+            <Button
+              key={n}
+              active={o.repeat === n}
+              label={n ? String(n) : "Once"}
+              on={() => save({ repeat: n })}
+            />
+          ))}
+        </Row>
         <Field label="Android snooze minutes" value={snooze} set={snoozes} />
         <Field label="Quiet hours from · HH:mm" value={from} set={setFrom} />
         <Field
@@ -177,8 +193,9 @@ export default function Settings() {
         />
         <Button label="Save schedule" active on={apply} />
         <T color={c.dim}>
-          Notifications show unfinished goals. Android can show a floating pill
-          over other apps with special access. Exact alarms improve timing.
+          Dismiss the floating reminder for 5 minutes with ×. Without overlay
+          access you’ll get a notification instead. Android can show a floating
+          pill over other apps with special access. Exact alarms improve timing.
           Sound and vibration follow the system channel.
         </T>
         <Row>
@@ -267,7 +284,7 @@ export default function Settings() {
               />
             ))}
           </Row>
-          {(["width", "height", "opacity", "repeat"] as const).map((k, i) => (
+          {(["width", "height", "opacity"] as const).map((k, i) => (
             <Row key={k}>
               <View style={{ flex: 1 }}>
                 <T>

@@ -19,5 +19,15 @@ fun main() {
     }
     check(Policy.nextRing(end-1000,15,end)==end)
     check(!Policy.shouldRing(end,start,end,0,false,1))
+    val noon=720L*60000
+    check(Policy.nextCheck(noon-1,noon,end,1)==noon)
+    check(Policy.nextCheck(noon,noon,end,0)==end)
+    check(Policy.nextCheck(noon+123456,noon,end,1)==noon+300000)
+    check(Policy.nextCheck(end-1,noon,end,1)==end)
+    for(i in 0 until 144) {
+        val time=noon+i*300000L
+        check(Policy.slot(time+10000,noon)==time)
+        check(Policy.nextCheck(time,noon,end,8)==time+300000)
+    }
     println("Android policy checks passed")
 }

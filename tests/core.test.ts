@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clock,
+  checkSlot,
   midnight,
   progress,
   stage,
@@ -29,15 +30,15 @@ const e = {
 };
 test("simulated local day, escalation and early or late completion", () => {
   for (const [m, level, poll] of [
-    [0, 0, 30],
-    [719, 0, 30],
-    [720, 1, 15],
-    [1019, 1, 15],
-    [1020, 2, 5],
+    [0, 0, 0],
+    [719, 0, 0],
+    [720, 1, 5],
+    [1079, 1, 5],
+    [1080, 2, 5],
     [1379, 2, 5],
-    [1380, 3, 2],
-    [1439, 3, 2],
-    [1440, 0, 30],
+    [1380, 3, 5],
+    [1439, 3, 5],
+    [1440, 0, 0],
   ]) {
     const time = clock(Date.parse("2026-01-01T18:30:00Z") + m * 60000, zone);
     assert.equal(stage(time.minute, 1).level, level);
@@ -45,6 +46,11 @@ test("simulated local day, escalation and early or late completion", () => {
     assert.equal(stage(time.minute, 0).level, 0);
     assert.equal(stage(time.minute, 0).poll, 0);
   }
+  const noon = Date.parse("2026-01-02T06:30:00Z");
+  assert.equal(checkSlot(noon - 1, zone, 720), 0);
+  assert.equal(checkSlot(noon + 299999, zone, 720), noon);
+  assert.equal(checkSlot(noon + 300000, zone, 720), noon + 300000);
+  assert.equal(checkSlot(noon + 12 * 3600000, zone, 720), 0);
   assert.equal(stage(700, 1, [600, 800, 900]).level, 1);
 });
 test("midnight and accepted repeat, duplicates, future and yesterday excluded", () => {

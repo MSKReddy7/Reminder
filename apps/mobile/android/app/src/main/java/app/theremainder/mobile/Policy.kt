@@ -1,6 +1,11 @@
 package app.theremainder.mobile
 
 internal object Policy {
+    const val interval = 300000L
+    fun slot(now: Long, start: Long): Long = if (now < start) 0 else start + (now-start)/interval*interval
+    fun nextCheck(now: Long, start: Long, end: Long, pending: Int): Long =
+        if (pending == 0) end else if (now < start) start else minOf(end,slot(now,start)+interval)
+
     fun offset(screen: Int, width: Int, margin: Int, center: Int): Int =
         (center - width / 2).coerceIn(margin, maxOf(margin, screen - width - margin))
 

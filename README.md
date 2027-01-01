@@ -27,7 +27,7 @@ npm.cmd run android
 
 Use `npm.cmd start -w mobile` to restart Metro for an installed development build. Expo Go cannot load these bridges. Keep the checked-in Android project. A clean Expo prebuild would replace native edits. Do not commit generated credentials.
 
-Choose platforms on the first screen. Set a public username or manual label, rule and target. Open Settings to configure the IANA time zone, stage times, quiet hours and permissions. Test on the actual device before relying on delivery. Defaults are Asia/Kolkata and 12:00, 17:00 and 23:00. Notifications, overlays and alarms start disabled. History is populated across midnight. Local mode only fetches providers while active. An Android reminder can still show the last snapshot in the background.
+Choose platforms on the first screen. Set a public username or manual label, rule and target. Open Settings to configure the IANA time zone, stage times, quiet hours and permissions. Test on the actual device before relying on delivery. Defaults are Asia/Kolkata and 12:00, 18:00 and 23:00. Generic builds start with notifications, overlays and alarms disabled. The personal update enables the requested schedule once. Android uses a short headless worker to check enabled accounts at five-minute intervals while any selected goal remains pending, starting at noon and stopping at midnight. Android may delay alarms and network work in idle mode. Force-stopping the app suspends work until it is reopened. Overlay access is optional and the evening notification is the fallback. Use Settings to manage special access, test alerts, change timing or turn reminders off.
 
 ## APK and AAB
 

@@ -5,10 +5,6 @@ export const calendarRule = "Daily submissions";
 export const heatmapSite = (platform: string) =>
   platform === "codechef" || platform === "tuf";
 export const blocked = "Profile access restricted";
-export function autoDelay(a: Account) {
-  if (heatmapSite(a.platform)) return a.error === blocked ? Infinity : 3600000;
-  return a.rule === calendarRule ? 900000 : 65000;
-}
 const invalid = () => {
   throw Error("Submission calendar unavailable");
 };

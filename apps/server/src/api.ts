@@ -261,7 +261,7 @@ export async function check(
         update: result,
       });
       const delay =
-        stage(minute, 1, a.user.schedule!.minutes as Schedule).poll * 60000;
+        (stage(minute, 1, a.user.schedule!.minutes as Schedule).poll || Math.max(1,(a.user.schedule!.minutes as Schedule)[0]-minute)) * 60000;
       await t.syncJob.update({
         where: { accountId: id },
         data: {

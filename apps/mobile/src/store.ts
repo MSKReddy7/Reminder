@@ -38,7 +38,7 @@ export const initial = {
   alarm: false,
   vibrate: true,
   snooze: "5,10,15",
-  repeat: 0,
+  repeat: 5,
   quietStart: 0,
   quietEnd: 0,
   width: 164,
@@ -122,6 +122,17 @@ if (preset && !kv.getBoolean("profilesImported")) {
   kv.set("profilesImported", true);
 }
 data.accounts = autoAccounts(data.accounts);
+if (preset && !kv.getBoolean("noonScheduleV1")) {
+  data.options = {
+    ...data.options,
+    minutes: [720, 1080, 1380],
+    notify: true,
+    float: true,
+    alarm: true,
+    repeat: 5,
+  };
+  kv.set("noonScheduleV1", true);
+}
 kv.set("model", JSON.stringify(data));
 export const useModel = create<Model>((set, get) => ({
   ...data,
@@ -152,7 +163,7 @@ export const useModel = create<Model>((set, get) => ({
         queryKey: ["recent", id],
         queryFn: () => readAccount(a, get().options.zone, key ?? undefined),
         retry: false,
-        staleTime: a.rule === "Daily submissions" ? 300000 : 65000,
+        staleTime: 65000,
       });
       if (!get().accounts.includes(a)) return;
       db.withTransactionSync(() => {
@@ -428,7 +439,7 @@ export async function sync(publish: boolean) {
       minutes: options.minutes,
     });
     for (const { platform, handle, rule, target, enabled } of accounts) {
-      if (adapter(platform).auth === "public")
+      if (["github", "codeforces", "codewars"].includes(platform))
         await request("/accounts", "PUT", {
           platform,
           handle,

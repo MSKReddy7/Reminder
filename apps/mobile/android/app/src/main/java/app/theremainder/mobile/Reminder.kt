@@ -40,7 +40,7 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             } else if (Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT >= 26) {
                 val sample = listOf(JSONObject().put("done",false).put("name","Preview").put("url","remainder://today"))
                 Pill.show(c,o,sample,sample)
-                Handler(Looper.getMainLooper()).postDelayed({reconcile(c)},5000)
+                Handler(Looper.getMainLooper()).postDelayed({Pill.hide();reconcile(c)},5000)
             } else settings("overlay")
         }
     }
@@ -50,11 +50,12 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
             val snapshot = JSONObject(payload)
             val prefs = state(ctx)
             prefs.edit().putString("snapshot", payload).apply()
-            val work = WorkManager.getInstance(ctx)
-            if (snapshot.getJSONArray("goals").length() > 0 && listOf("notify","alarm","float").any { snapshot.getBoolean(it) }) {
-                work.enqueueUniquePeriodicWork("reconcile", ExistingPeriodicWorkPolicy.KEEP,
-                    PeriodicWorkRequestBuilder<ReminderWork>(15, TimeUnit.MINUTES).build())
-            } else work.cancelUniqueWork("reconcile")
+            val verified = snapshot.optLong("verifiedAt")
+            if(verified>0) prefs.edit().putLong("verified",verified).apply()
+            if (!prefs.getBoolean("timerMigrated",false)) {
+                WorkManager.getInstance(ctx).cancelUniqueWork("reconcile")
+                prefs.edit().putBoolean("timerMigrated",true).apply()
+            }
             reconcile(ctx.applicationContext)
         }
     }
@@ -62,7 +63,7 @@ class Reminder(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
     @ReactMethod fun diagnostics(promise: Promise) {
         val enabled = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         val battery = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
-        promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery")
+        promise.resolve("Notifications: $enabled\nOverlay: ${Settings.canDrawOverlays(ctx)}\nExact timing: ${exact(ctx)}\nBattery unrestricted: $battery\nLast background check: ${state(ctx).getLong("verified",0).let { if(it>0) java.util.Date(it).toString() else "Waiting" }}")
     }
 
     @ReactMethod fun settings(kind: String) {
@@ -95,7 +96,8 @@ class ReminderReceiver : BroadcastReceiver() {
             prefs.edit().putLong("ring", Policy.nextRing(System.currentTimeMillis(),mins,JSONObject(prefs.getString("snapshot","{}")!!).optLong("end"))).apply()
         }
         if (action == "stop" || action.startsWith("snooze:")) context.getSystemService(NotificationManager::class.java).cancel(92)
-        reconcile(context.applicationContext)
+        if(action=="dismiss") context.getSystemService(NotificationManager::class.java).cancel(94)
+        reconcile(context.applicationContext,action=="refresh")
     }
 }
 
@@ -110,7 +112,7 @@ internal fun openGoal(c: Context, goal: JSONObject): PendingIntent {
     return PendingIntent.getActivity(c,1,Intent(Intent.ACTION_VIEW,uri),flags)
 }
 
-internal fun reconcile(c: Context) {
+internal fun reconcile(c: Context, force: Boolean = false) {
     val prefs = state(c)
     val o = JSONObject(prefs.getString("snapshot",null) ?: return)
     val alarms = c.getSystemService(AlarmManager::class.java)
@@ -133,7 +135,7 @@ internal fun reconcile(c: Context) {
         tomorrow.set(Calendar.SECOND,0)
         tomorrow.set(Calendar.MILLISECOND,0)
         o.put("end",tomorrow.timeInMillis)
-        prefs.edit().putString("snapshot",o.toString()).remove("ring").remove("stop").remove("hidden").apply()
+        prefs.edit().putString("snapshot",o.toString()).remove("ring").remove("stop").remove("hidden").remove("shown").remove("verified").remove("requested").apply()
         nm.cancel(91); nm.cancel(92); Pill.hide()
     }
     val end = o.getLong("end")
@@ -150,20 +152,69 @@ internal fun reconcile(c: Context) {
         }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,tick)
     }
-    if (left.isEmpty() || skip || pause > now || !nm.areNotificationsEnabled() || listOf("notify","float","alarm").none { o.getBoolean(it) }) {
-        nm.cancel(91);nm.cancel(92);Pill.hide()
-        if (goals.isNotEmpty() && !o.getBoolean("vacation") && listOf("notify","float","alarm").any { o.getBoolean(it) }) arm(if(pause>now) minOf(pause,end) else end)
-        return
+    val enabled = listOf("notify","float","alarm").any { o.getBoolean(it) }
+    val allowed = nm.areNotificationsEnabled()
+    fun clear() {
+        nm.cancel(91); nm.cancel(92); nm.cancel(94); Pill.hide()
     }
     fun at(m:Int):Long = (calendar.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
-        }.timeInMillis
+        set(Calendar.HOUR_OF_DAY,m/60);set(Calendar.MINUTE,m%60);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)
+    }.timeInMillis
     val times = (0..2).map { i -> at(o.getJSONArray("minutes").getInt(i)) }
+    if (left.isEmpty() || skip || pause>now || now<times[0]) {
+        clear()
+        WorkManager.getInstance(c).cancelUniqueWork("practice-backup")
+        if (goals.isNotEmpty() && !o.getBoolean("vacation")) {
+            val next = when {
+                left.isEmpty() || skip -> end
+                pause>now -> minOf(end,maxOf(pause,times[0]))
+                else -> times[0]
+            }
+            arm(next, enabled && allowed && next<end)
+        }
+        return
+    }
+    val slot = Policy.slot(now,times[0])
+    val nextCheck = Policy.nextCheck(now,times[0],end,left.size)
     val from = at(o.optInt("quietStart"))
     val until = at(o.optInt("quietEnd"))
-    if ((from<until && now>=from && now<until) || (from>until && (now>=from || now<until))) {
-        nm.cancel(91); nm.cancel(92); Pill.hide()
-        arm(if (until>now) until else end)
+    val quiet = (from<until && now>=from && now<until) || (from>until && (now>=from || now<until))
+    val display = enabled && allowed && !quiet
+    val precise = display && (o.getBoolean("notify") || nextCheck>=times[1] && o.getBoolean("float") || nextCheck>=times[2] && o.getBoolean("alarm"))
+    var next = (times.filter { it>now } + nextCheck).min()
+    if(from!=until) {
+        if(from>now) next=minOf(next,from)
+        if(until>now) next=minOf(next,until)
+    }
+    // With inexact alarms Android may batch ticks. A delayed worker can update the notification sooner.
+    if (!precise || !exact(c)) {
+        val backup = OneTimeWorkRequestBuilder<ReminderWork>()
+            .setInitialDelay((next-now).coerceAtLeast(1),TimeUnit.MILLISECONDS).build()
+        val work = WorkManager.getInstance(c)
+        if(prefs.getLong("backup",0)!=next) {
+            prefs.edit().putLong("backup",next).apply()
+            work.enqueueUniqueWork("practice-backup", ExistingWorkPolicy.REPLACE, backup)
+        }
+    }
+    val checked = prefs.getLong("verified",0)
+    val requested = prefs.getLong("requested",0)
+    if(goals.any { it.optBoolean("automatic",true) } && (force || checked<slot) && (force || requested<slot || requested>now)) {
+        prefs.edit().putLong("requested",now).apply()
+        val work = OneTimeWorkRequestBuilder<PracticeCheck>()
+            .setInputData(workDataOf("force" to force)).build()
+        WorkManager.getInstance(c).enqueueUniqueWork("practice-check", ExistingWorkPolicy.KEEP,work)
+        // Keep the next wakeup armed even if Android kills the process during a network call.
+        arm(next,precise)
+        Handler(Looper.getMainLooper()).postDelayed({reconcile(c)},45000)
+        return
+    }
+    if(!display) {
+        clear()
+        arm(next)
+        return
+    }
+    if(checked<slot && requested>=slot && now-requested<44000) {
+        arm(next,precise)
         return
     }
     val alarmChannel=alarmChannel(c,o)
@@ -174,35 +225,49 @@ internal fun reconcile(c: Context) {
         .setContentText(names).setStyle(NotificationCompat.BigTextStyle().bigText(names))
         .setContentIntent(home(c)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setTimeoutAfter((end-now).coerceAtLeast(1))
-    val floating = now>=times[1] && o.getBoolean("float")
-    if (floating && Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT>=26 && prefs.getLong("hidden",0)<=now) Pill.show(c,o,goals,left)
-    else Pill.hide()
-    if (Policy.showProgress(now,times[0],o.getBoolean("notify"),floating,nm.areNotificationsEnabled())) {
+    val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
+    val floating = now>=times[1] && o.getBoolean("float") && !(now>=times[2] && o.getBoolean("alarm"))
+    if (!floating) {
+        Pill.hide(); nm.cancel(94)
+    } else if (prefs.getLong("shown",0)!=slot && prefs.getLong("hidden",0)<=now) {
+        prefs.edit().putLong("shown",slot).apply()
+        if(Settings.canDrawOverlays(c) && Build.VERSION.SDK_INT>=26 && !c.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            Pill.show(c,o,goals,left)
+        } else {
+            nm.notify(94,notice("evening").setOngoing(false).setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setTimeoutAfter(minOf(Policy.interval,end-now))
+                .addAction(0,"Dismiss",action(c,"dismiss")).build())
+        }
+    }
+    if (Policy.showProgress(now,times[0],o.getBoolean("notify"),floating,allowed)) {
         nm.notify(91,notice("progress").setOngoing(true).setOnlyAlertOnce(true).setProgress(goals.size,done,false)
-            .addAction(0,"Dashboard",home(c)).addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"tick")).build())
+            .addAction(0,"Dashboard",home(c)).addAction(0,"Practise",openGoal(c,left.first())).addAction(0,"Refresh",action(c,"refresh")).build())
     } else nm.cancel(91)
     val ring = prefs.getLong("ring",0)
-    val active = o.getBoolean("alarm") && prefs.getString("stop","") != day
-    var next = (times.filter { it>now } + end).min()
     if (active && now>=times[2]) {
         if (Policy.shouldRing(now,times[2],end,ring,!active,left.size)) {
             val alarm = notice(alarmChannel).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(openGoal(c,left.first())).addAction(0,"Stop",action(c,"stop"))
-            o.getString("snooze").split(",").take(3).forEach { alarm.addAction(0,"$it min",action(c,"snooze:$it")) }
+                .setTimeoutAfter(minOf(60000L,end-now))
+                .setContentIntent(openGoal(c,left.first())).addAction(0,"Stop tonight",action(c,"stop"))
+            o.getString("snooze").split(",").take(2).forEach { alarm.addAction(0,"$it min",action(c,"snooze:$it")) }
             nm.notify(92,alarm.build())
             val repeat = o.getLong("repeat")
-            next = Policy.nextRing(now,repeat,end)
-            prefs.edit().putLong("ring",next).apply()
-        } else next=minOf(next,ring)
+            val due = if(repeat==5L) nextCheck else Policy.nextRing(now,repeat,end)
+            prefs.edit().putLong("ring",due).apply()
+            next=minOf(next,due)
+        } else if(ring>now) next=minOf(next,ring)
     } else nm.cancel(92)
-    if (from!=until && from>now) next=minOf(next,from)
-    arm(next,active && next>=times[2] && next<end)
+    arm(next,precise)
 }
 
 private fun alarmChannel(c: Context, o: JSONObject): String {
     val nm=c.getSystemService(NotificationManager::class.java)
     val channel=if(o.getBoolean("vibrate")) "alarm-vibration" else "alarm"
     if(Build.VERSION.SDK_INT>=26) {
+        nm.createNotificationChannel(NotificationChannel("evening","Evening check-in",NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null,null)
+            enableVibration(false)
+        })
         nm.createNotificationChannel(NotificationChannel("progress","Daily progress",NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(channel,"Practice alarm" + if(o.getBoolean("vibrate")) " + vibration" else "",NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(o.getBoolean("vibrate"))

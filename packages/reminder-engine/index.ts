@@ -101,6 +101,12 @@ export function progress(
     last: today.reduce((a, e) => Math.max(a, e.at), 0),
   };
 }
+// Align all launch paths to one local five-minute window.
+export function checkSlot(now: number, zone: string, start: number) {
+  const { minute } = clock(now, zone);
+  if (minute < start) return 0;
+  return Math.floor(now / 60000) * 60000 - ((minute - start) % 5) * 60000;
+}
 export function stage(
   minute: number,
   left: number,
@@ -109,7 +115,7 @@ export function stage(
   const level = schedule.filter((m) => m <= minute).length;
   return {
     level: left ? level : 0,
-    poll: left ? [30, 15, 5, 2][level] : 0,
+    poll: left && level ? 5 : 0,
     next: left ? (schedule[level] ?? 1440) : 1440,
   };
 }

@@ -1,11 +1,9 @@
-import {
-  autoDelay,
-  heatmapSite,
-} from "../../../packages/platform-adapters/calendar";
-import { localRefresh } from "./background";
+import { heatmapSite } from "../../../packages/platform-adapters/calendar";
+import { refreshSelected, retireLegacyTimer } from "./background";
 import React, { useEffect, useState, useMemo } from "react";
 import {
   AppState,
+  Platform,
   View,
   Linking,
   Alert,
@@ -45,6 +43,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   clock,
+  checkSlot,
   daysBack,
   midnight,
   stage,
@@ -57,7 +56,7 @@ import {
   canSync,
   profileLink,
 } from "../../../packages/platform-adapters/profiles";
-import { useModel, query, resting, sync } from "./store";
+import { useModel, query, resting } from "./store";
 import {
   Page,
   Card,
@@ -144,47 +143,33 @@ function useDaily() {
 function Monitor() {
   const { m, tick, now, o, end, day, goals, pending, paused, plan, minute } =
     useDaily();
-  const monitor = !o.vacation && goals.some((a) => canSync(a));
-  useEffect(() => {
-    void localRefresh(monitor).catch((e) =>
-      console.warn("Background refresh unavailable", String(e)),
-    );
-  }, [monitor]);
   const isQuiet = quiet(minute, o.quietStart, o.quietEnd);
   useEffect(() => {
-    const check = () => {
-      const model = useModel.getState();
-      if (!model.options.vacation)
-        for (const account of model.accounts) {
-          if (
-            account.enabled &&
-            canSync(account) &&
-            Date.now() - (account.attempted ?? account.checked ?? 0) >
-              autoDelay(account)
-          )
-            void model.refresh(account.id);
-        }
-    };
-    check();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") check();
-    });
-    return () => sub.remove();
+    void retireLegacyTimer().catch(() => {});
   }, []);
+  const slot = checkSlot(now, o.zone, o.minutes[0]);
   useEffect(() => {
-    const pull = () => {
-      if (AppState.currentState === "active") void sync(false).catch(() => {});
-    };
-    pull();
-    const timer = setInterval(pull, 300000);
-    return () => clearInterval(timer);
-  }, []);
+    if (
+      !slot ||
+      paused ||
+      !pending.length ||
+      AppState.currentState !== "active"
+    )
+      return;
+    if (Platform.OS === "android") return; // Native scheduler also runs in the foreground.
+    void refreshSelected().catch(() => {});
+  }, [slot, paused, pending.length]);
   const payload = JSON.stringify({
     ...o,
     end,
     day,
     paused,
-    goals: goals.map((a) => ({ name: a.name, url: a.url, done: a.done })),
+    goals: goals.map((a) => ({
+      name: a.name,
+      url: a.url,
+      done: a.done,
+      automatic: canSync(a),
+    })),
   });
   useEffect(() => {
     const reconcile = () =>
@@ -196,24 +181,8 @@ function Monitor() {
       if (status === "active" && Date.now() < end) void reconcile();
     });
     return () => listener.remove();
-  }, [payload, plan.level, isQuiet]);
-  useEffect(() => {
-    if (paused || AppState.currentState !== "active") return;
-    for (const a of goals.filter((x) => !x.done)) {
-      if (
-        canSync(a) &&
-        now - (a.attempted ?? a.checked ?? 0) >=
-          Math.max(plan.poll * 60000, autoDelay(a))
-      ) {
-        const last = query.getQueryState(["recent", a.id])?.errorUpdatedAt ?? 0;
-        if (
-          now - last >=
-          Math.max(Math.max(autoDelay(a), 120000), plan.poll * 60000)
-        )
-          void m.refresh(a.id);
-      }
-    }
-  }, [tick, paused]);
+  }, [payload, plan.level, isQuiet, slot]);
+
   return null;
 }
 function Today({ navigation }: any) {
@@ -271,12 +240,15 @@ function Today({ navigation }: any) {
   const show = goals.filter(
     (a) => filter === "All" || (filter === "Done" ? a.done : !a.done),
   );
-  const next = o.minutes.find(
-    (start, i) =>
-      start > minute &&
-      [o.notify, o.float, o.alarm][i] &&
-      !quiet(start, o.quietStart, o.quietEnd),
-  );
+  const next =
+    minute >= o.minutes[0]
+      ? minute + 5 - ((minute - o.minutes[0]) % 5)
+      : o.minutes.find(
+          (start, i) =>
+            start > minute &&
+            [o.notify, o.float, o.alarm][i] &&
+            !quiet(start, o.quietStart, o.quietEnd),
+        );
   const status = paused
     ? "Paused"
     : !pending.length
@@ -291,7 +263,7 @@ function Today({ navigation }: any) {
               ? "Floating"
               : plan.level >= 1 && o.notify
                 ? "On"
-                : "Monitoring";
+                : "Resting";
   const refresh = () => {
     for (const a of goals) if (canSync(a)) void m.refresh(a.id);
   };
@@ -711,7 +683,7 @@ function Today({ navigation }: any) {
                           {a.rule === "Daily submissions" && (
                             <T size={13} color={c.dim}>
                               {heatmapSite(a.platform)
-                                ? "Public heatmap · Hourly checks"
+                                ? "Public heatmap · 5 min checks"
                                 : "Submission calendar · All attempts count"}
                               {a.platform === "leetcode" ? " · UTC dates" : ""}
                             </T>
@@ -834,8 +806,8 @@ function Today({ navigation }: any) {
           </View>
           <T color={c.dim} size={12} style={{ textAlign: "center" }}>
             {time} · {o.zone}
-            {next && !paused && pending.length
-              ? " · Next reminder in " + fmt(next - minute)
+            {next && next < 1440 && !paused && pending.length
+              ? " · Next check in " + fmt(next - minute)
               : ""}
           </T>
         </>
