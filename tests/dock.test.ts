@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   controls,
-  islandPreset,
+  islandDefaults,
   keys,
   styleSchema,
   timeLabel,
@@ -78,16 +78,62 @@ test("Clock preset matches 1080px screen and keeps exact edits", () => {
   assert.equal(changed.outside, false);
   const preset = clockValues(1080, 2408, 2.475, {
     ...options,
-    dockStyle: islandPreset,
+    ...islandDefaults,
   });
   assert.deepEqual(
     [preset.pillW, preset.pillH, preset.pillX, preset.markSize, preset.panelH],
-    [380, 54, 350, 36, 450],
+    [365, 89, 358, 59, 500],
   );
   assert.deepEqual(styleSchema.parse({ hideStatus: true }), {});
   assert.equal(v.easing, "Slide");
-  assert.equal(preset.easing, "Slide");
-  assert.equal(Number(preset.openMs) / 2, 320);
-  assert.equal(Number(preset.closeMs) / 2, 260);
+  assert.equal(preset.easing, "Smooth");
+  assert.equal(preset.speed, 50);
+  assert.equal(preset.panelX, 21);
+  assert.equal(preset.panelTop, 25);
+  assert.equal(preset.pillOpacity, 90);
   assert.equal(preset.miniFormat, "MM:SS");
+});
+
+test("fresh installs use the supplied island configuration", () => {
+  assert.deepEqual(islandDefaults, {
+    dockEnabled: true,
+    position: "Center",
+    dockClock: true,
+    opacity: 90,
+    dockSpeed: 200,
+    dockTheme: "Black",
+    dockIcons: true,
+    width: 125,
+    height: 42,
+    expandedWidth: 420,
+    dockFullWidth: true,
+    dockX: 100,
+    dockY: 3,
+    dockStyle: {
+      miniFormat: "MM:SS",
+      panelW: 1039,
+      panelRadius: 70,
+      panelTop: 25,
+      padding: 61,
+      contentTop: 84,
+      panelH: 500,
+      openMs: 100,
+      closeMs: 100,
+      inMs: 300,
+      outMs: 300,
+      iconsMs: 300,
+      speed: 50,
+      pillW: 365,
+      pillH: 89,
+      stagger: 300,
+      blurPx: 70,
+      easing: "Smooth",
+      reverse: false,
+      font: "Medium",
+      timerColor: "#FFFFFF",
+      holdDismiss: false,
+      miniSize: 34,
+      miniX: 10
+    },
+  });
 });

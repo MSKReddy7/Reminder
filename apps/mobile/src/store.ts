@@ -1,4 +1,4 @@
-import { islandPreset } from "./dockSpec";
+import { islandDefaults } from "./dockSpec";
 import {
   heatmapSite,
   blocked,
@@ -43,20 +43,7 @@ export const initial = {
   repeat: 5,
   quietStart: 0,
   quietEnd: 0,
-  dockEnabled: false,
-  dockX: 100,
-  dockY: 0,
-  dockStyle: islandPreset,
-  dockClock: true,
-  dockFullWidth: true,
-  expandedWidth: 380,
-  dockSpeed: 100,
-  dockTheme: "Black",
-  dockIcons: true,
-  width: 164,
-  height: 46,
-  position: "Auto",
-  opacity: 95,
+  ...islandDefaults,
   rest: [] as number[],
   pause: 0,
   vacation: false,

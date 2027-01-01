@@ -407,7 +407,8 @@ export default function Settings() {
         </Row>
         <T color={c.dim}>
           Appears at {human(Number(o.dockStyle.start ?? 1020))} while goals are
-          pending. Tap the countdown to collapse. Hold it to dismiss for today.
+          pending. Tap the countdown to collapse.{" "}
+          {o.dockStyle.holdDismiss !== false && "Hold it to dismiss for today. "}
           Finishing every goal closes it automatically.
         </T>
         {Platform.OS === "android" && (

@@ -14,7 +14,7 @@ import { Row, T, Button, useColors } from "./ui";
 import type { Options } from "./store";
 import {
   controls,
-  islandPreset,
+  islandLayout,
   groups,
   keys,
   clockValues,
@@ -146,16 +146,19 @@ export default function DockEditor({
 }) {
   const c = useColors();
   const [page, choose] = useState<Group | "Values">("Pill");
-  const [history, record] = useState<Style[]>([]);
+  const [history, record] = useState<Partial<typeof islandLayout>[]>([]);
   useWindowDimensions();
   const size = Dimensions.get("screen");
   const width = PixelRatio.getPixelSizeForLayoutSize(size.width),
     height = PixelRatio.getPixelSizeForLayoutSize(size.height);
   const style = o.dockStyle;
   const values = clockValues(width, height, size.scale, o);
-  function replace(next: Style) {
-    record((prev) => [...prev.slice(-24), style]);
-    save({ dockStyle: next });
+  function replace(next: Style, base: Partial<typeof islandLayout> = {}) {
+    const previous = Object.fromEntries(
+      (Object.keys(base) as (keyof typeof islandLayout)[]).map((k) => [k, o[k]]),
+    );
+    record((prev) => [...prev.slice(-24), { ...previous, dockStyle: style }]);
+    save({ ...base, dockStyle: next });
   }
   function set(k: Key, v?: number | boolean | string) {
     if (style[k] === v) return;
@@ -188,14 +191,14 @@ export default function DockEditor({
           <Button
             label="Undo"
             on={() => {
-              save({ dockStyle: history[history.length - 1] });
+              save(history[history.length - 1]);
               record((h) => h.slice(0, -1));
             }}
           />
         )}
         <Button
           label="Island preset"
-          on={() => replace({ ...islandPreset })}
+          on={() => replace({ ...islandLayout.dockStyle }, islandLayout)}
         />
         <Button
           label="Reset adjustments"
